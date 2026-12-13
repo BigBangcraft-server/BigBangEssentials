@@ -168,6 +168,7 @@ public class JobsConfigLoader {
         JsonObject dl = getObject(root, "daily-limit");
         JsonObject afk = getObject(root, "afk-prevention");
         JsonObject perms = getObject(root, "permissions");
+        JsonObject contracts = getObject(root, "contracts");
 
         GlobalConfig.Builder b = GlobalConfig.builder()
                 .schemaVersion(schemaVersion)
@@ -181,6 +182,8 @@ public class JobsConfigLoader {
                 .preventXpWhileAfk(getBool(afk, "prevent-xp-while-afk", true))
                 .continueXpAfterLimit(getBool(afk, "continue-xp-after-limit", false))
                 .switchCooldownMinutes(getInt(root, "switch-cooldown-minutes", 30))
+                .contractCoinRewardsEnabled(getBool(contracts, "coin-rewards-enabled", true))
+                .contractRequiredPermission(getString(contracts, "required-permission", "").strip())
                 .permissionPrefix(getString(perms, "prefix", "bigbangessentials.jobs"));
 
         if (perms.has("legacy-aliases")) {
@@ -647,6 +650,7 @@ public class JobsConfigLoader {
             "  \"max-active-jobs\": 2,\n" +
             "  \"max-in-progress-licenses\": 1,\n" +
             "  \"switch-cooldown-minutes\": 30,\n" +
+            "  \"contracts\": {\"coin-rewards-enabled\": true, \"required-permission\": \"\"},\n" +
             "  \"afk-prevention\": {\n" +
             "    \"prevent-earnings-while-afk\": true,\n" +
             "    \"prevent-xp-while-afk\": true,\n" +

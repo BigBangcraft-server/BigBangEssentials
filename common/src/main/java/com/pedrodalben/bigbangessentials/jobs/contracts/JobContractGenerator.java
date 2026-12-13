@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.jobs.contracts;
 
 import com.google.gson.Gson;
+import com.pedrodalben.bigbangessentials.jobs.JobsManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,7 +25,7 @@ public class JobContractGenerator {
     private JobContractGenerator() {}
 
     public List<JobContract> generateForPlayer(UUID playerUuid) {
-        if (playerUuid == null) return List.of();
+        if (!JobContractService.getInstance().canUse(playerUuid)) return List.of();
         
         ZoneId zone = ZoneId.of("America/Sao_Paulo");
         ZonedDateTime now = ZonedDateTime.now(zone);
@@ -93,7 +94,8 @@ public class JobContractGenerator {
         }
 
         String objJson = GSON.toJson(objective);
-        String rewJson = GSON.toJson(reward);
+        boolean coinsEnabled = JobsManager.getInstance().getConfig().global().contractCoinRewardsEnabled;
+        String rewJson = GSON.toJson(reward.applyCoinPolicy(coinsEnabled));
         String contractId = UUID.randomUUID().toString();
 
         JobContract contract = new JobContract(

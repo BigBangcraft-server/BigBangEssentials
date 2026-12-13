@@ -78,6 +78,32 @@ public class JobContractRepository extends JdbcRepository {
         }).join();
     }
 
+    boolean updateActive(JobContract contract, ContractStatus next, int progress) {
+        if (!DatabaseAPI.isAvailable()) return false;
+        return getDatabase().executeUpdate("advanceJobContract", """
+                UPDATE bbe_jobs_contracts SET status=?,progress_amount=?
+                WHERE contract_id=? AND uuid=? AND status='ACTIVE' AND progress_amount=?
+                """, statement -> {
+            statement.setString(1, next.name());
+            statement.setInt(2, progress);
+            statement.setString(3, contract.contractId());
+            statement.setString(4, contract.playerUuid().toString());
+            statement.setInt(5, contract.progressAmount());
+        }).join() == 1;
+    }
+
+    boolean claimCompleted(JobContract contract, long now) {
+        if (!DatabaseAPI.isAvailable()) return false;
+        return getDatabase().executeUpdate("claimJobContract", """
+                UPDATE bbe_jobs_contracts SET status='CLAIMED',claimed_at=?
+                WHERE contract_id=? AND uuid=? AND status='COMPLETED'
+                """, statement -> {
+            statement.setLong(1, now);
+            statement.setString(2, contract.contractId());
+            statement.setString(3, contract.playerUuid().toString());
+        }).join() == 1;
+    }
+
     public Optional<JobContract> getContractBySeed(UUID playerUuid, String seedReference) {
         if (!DatabaseAPI.isAvailable() || playerUuid == null || seedReference == null) return Optional.empty();
         String sql = "SELECT * FROM bbe_jobs_contracts WHERE uuid = ? AND seed_reference = ?";

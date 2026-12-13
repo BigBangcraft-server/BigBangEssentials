@@ -16,6 +16,7 @@ import com.pedrodalben.bigbangessentials.jobs.config.JobsConfig;
 import com.pedrodalben.bigbangessentials.jobs.config.JobsConfig.ActionReward;
 import com.pedrodalben.bigbangessentials.jobs.config.JobsConfig.JobDefinition;
 import com.pedrodalben.bigbangessentials.jobs.config.JobsConfig.SkillDefinition;
+import com.pedrodalben.bigbangessentials.jobs.contracts.JobContractService;
 import com.pedrodalben.bigbangessentials.jobs.database.JobsRepository.JobProgress;
 import com.pedrodalben.bigbangessentials.jobs.database.JobsRepository.RankingEntry;
 import com.pedrodalben.bigbangessentials.jobs.slot.JobSlot;
@@ -188,6 +189,8 @@ public class JobsCommand {
                 .then(Commands.literal("trocar")
                     .executes(JobsCommand::executeFragmentExchange)))
             .then(Commands.literal("contratos")
+                .requires(source -> source.getEntity() instanceof ServerPlayer player
+                        && JobContractService.getInstance().canUse(player.getUUID()))
                 .executes(JobsCommand::executeContractList)
                 .then(Commands.literal("list")
                     .executes(JobsCommand::executeContractList))
@@ -916,7 +919,7 @@ public class JobsCommand {
 
     private static int executeContractList(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
-        var contracts = com.pedrodalben.bigbangessentials.jobs.contracts.JobContractService.getInstance().getOrGenerateContracts(player.getUUID());
+        var contracts = JobContractService.getInstance().getOrGenerateContracts(player.getUUID());
         player.sendSystemMessage(MessageUtil.coloredText("<gold><bold>=== CONTRATOS DE TRABALHO ===</bold>"));
         for (var c : contracts) {
             var obj = c.parseObjective();
@@ -933,8 +936,7 @@ public class JobsCommand {
 
     private static int executeContractClaim(CommandContext<CommandSourceStack> ctx, String contractId) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
-        com.pedrodalben.bigbangessentials.jobs.contracts.JobContractService.getInstance().claimContract(player, contractId);
-        return 1;
+        return JobContractService.getInstance().claimContract(player, contractId) ? 1 : 0;
     }
 
     private static Component buildSlotOccupiedMessage(ServerPlayer player, String category, String targetJobName) {

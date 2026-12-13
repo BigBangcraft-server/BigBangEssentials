@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.jobs.contracts;
 
 import com.pedrodalben.bigbangessentials.api.economy.EconomyOperationStatus;
+import com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI;
 import com.pedrodalben.bigbangessentials.economy.managers.EconomyManager;
 import com.pedrodalben.bigbangessentials.jobs.JobAction;
 import com.pedrodalben.bigbangessentials.jobs.JobExperienceService;
@@ -37,21 +38,25 @@ public class JobContractService {
         return JobContractGenerator.getInstance().generateForPlayer(playerUuid);
     }
 
+    public boolean canUse(UUID playerUuid) {
+        if (playerUuid == null) return false;
+        var config = JobsManager.getInstance().getConfig();
+        if (config == null) return false;
+        String permission = config.global().contractRequiredPermission;
+        return permission.isEmpty() || PermissionAPI.hasPermission(playerUuid, permission);
+    }
+
     public void processActionProgress(ServerPlayer player, JobAction action, String jobId) {
         if (player == null || action == null) return;
         UUID playerUuid = player.getUUID();
+        if (!canUse(playerUuid)) return;
         long now = System.currentTimeMillis();
 
         List<JobContract> activeContracts = JobContractRepository.getInstance().getActiveContracts(playerUuid);
         for (JobContract contract : activeContracts) {
             if (contract.status() != ContractStatus.ACTIVE) continue;
             if (now > contract.expiresAt()) {
-                JobContract expired = new JobContract(
-                    contract.contractId(), contract.playerUuid(), contract.templateId(), contract.periodType(),
-                    contract.generatedAt(), contract.expiresAt(), ContractStatus.EXPIRED, contract.objectiveSnapshot(),
-                    contract.rewardSnapshot(), contract.seedReference(), contract.progressAmount(), contract.claimedAt(), contract.rerollCount()
-                );
-                JobContractRepository.getInstance().saveContract(expired);
+                JobContractRepository.getInstance().updateActive(contract, ContractStatus.EXPIRED, contract.progressAmount());
                 continue;
             }
 
@@ -63,14 +68,8 @@ public class JobContractService {
                 int newProgress = contract.progressAmount() + 1;
                 ContractStatus newStatus = newProgress >= obj.requiredAmount() ? ContractStatus.COMPLETED : ContractStatus.ACTIVE;
 
-                JobContract updated = new JobContract(
-                    contract.contractId(), contract.playerUuid(), contract.templateId(), contract.periodType(),
-                    contract.generatedAt(), contract.expiresAt(), newStatus, contract.objectiveSnapshot(),
-                    contract.rewardSnapshot(), contract.seedReference(), newProgress, contract.claimedAt(), contract.rerollCount()
-                );
-                JobContractRepository.getInstance().saveContract(updated);
-
-                if (newStatus == ContractStatus.COMPLETED) {
+                boolean updated = JobContractRepository.getInstance().updateActive(contract, newStatus, newProgress);
+                if (updated && newStatus == ContractStatus.COMPLETED) {
                     player.sendSystemMessage(MessageUtil.coloredText("<green><bold>¡Contrato Concluído!</bold> <yellow>Você completou o contrato <bold>" + obj.description() + "</bold>! Abra o menu para resgatar."));
                 }
             }
@@ -80,6 +79,7 @@ public class JobContractService {
     public boolean claimContract(ServerPlayer player, String contractId) {
         if (player == null || contractId == null) return false;
         UUID playerUuid = player.getUUID();
+        if (!canUse(playerUuid)) return false;
         List<JobContract> contracts = JobContractRepository.getInstance().getActiveContracts(playerUuid);
 
         for (JobContract contract : contracts) {
@@ -89,7 +89,8 @@ public class JobContractService {
                     return false;
                 }
 
-                ContractReward reward = contract.parseReward();
+                boolean coinsEnabled = JobsManager.getInstance().getConfig().global().contractCoinRewardsEnabled;
+                ContractReward reward = contract.parseReward().applyCoinPolicy(coinsEnabled);
                 if (reward.coins() > 0) {
                     var receipt = EconomyManager.getInstance().credit(
                         playerUuid,
@@ -104,13 +105,7 @@ public class JobContractService {
                     }
                 }
 
-                long now = System.currentTimeMillis();
-                JobContract claimed = new JobContract(
-                    contract.contractId(), contract.playerUuid(), contract.templateId(), contract.periodType(),
-                    contract.generatedAt(), contract.expiresAt(), ContractStatus.CLAIMED, contract.objectiveSnapshot(),
-                    contract.rewardSnapshot(), contract.seedReference(), contract.progressAmount(), now, contract.rerollCount()
-                );
-                JobContractRepository.getInstance().saveContract(claimed);
+                if (!JobContractRepository.getInstance().claimCompleted(contract, System.currentTimeMillis())) return false;
                 if (reward.experience() > 0) {
                     PlayerJobsData data = JobsManager.getInstance().getPlayerData(playerUuid);
                     if (data != null) {
@@ -133,7 +128,8 @@ public class JobContractService {
                     }
                 }
 
-                player.sendSystemMessage(MessageUtil.coloredText("<gold><bold>¡Recompensa de Contrato Resgatada!</bold> <yellow>+" + reward.coins() + " Coins, +" + reward.experience() + " XP, +" + reward.journeyFragments() + " Fragmentos!"));
+                String coins = reward.coins() > 0 ? "+" + reward.coins() + " Coins, " : "";
+                player.sendSystemMessage(MessageUtil.coloredText("<gold><bold>¡Recompensa de Contrato Resgatada!</bold> <yellow>" + coins + "+" + reward.experience() + " XP, +" + reward.journeyFragments() + " Fragmentos!"));
                 return true;
             }
         }

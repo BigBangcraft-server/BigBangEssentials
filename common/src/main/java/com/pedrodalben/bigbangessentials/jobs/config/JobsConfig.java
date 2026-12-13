@@ -99,6 +99,8 @@ public class JobsConfig {
         public final int switchCooldownMinutes;
         public final String permissionPrefix;
         public final Map<String, String> legacyPermissionAliases;
+        public final boolean contractCoinRewardsEnabled;
+        public final String contractRequiredPermission;
 
         private GlobalConfig(Builder b) {
             this.schemaVersion = b.schemaVersion;
@@ -114,6 +116,8 @@ public class JobsConfig {
             this.switchCooldownMinutes = b.switchCooldownMinutes;
             this.permissionPrefix = b.permissionPrefix;
             this.legacyPermissionAliases = Collections.unmodifiableMap(new LinkedHashMap<>(b.legacyPermissionAliases));
+            this.contractCoinRewardsEnabled = b.contractCoinRewardsEnabled;
+            this.contractRequiredPermission = b.contractRequiredPermission;
         }
 
         public static Builder builder() { return new Builder(); }
@@ -132,6 +136,8 @@ public class JobsConfig {
             int switchCooldownMinutes = 30;
             String permissionPrefix = "bigbangessentials.jobs";
             final Map<String, String> legacyPermissionAliases = new LinkedHashMap<>();
+            boolean contractCoinRewardsEnabled = true;
+            String contractRequiredPermission = "";
 
             public Builder schemaVersion(int v) { this.schemaVersion = v; return this; }
             public Builder dailyLimitGlobal(double v) { this.dailyLimitGlobal = v; return this; }
@@ -145,6 +151,8 @@ public class JobsConfig {
             public Builder continueXpAfterLimit(boolean v) { this.continueXpAfterLimit = v; return this; }
             public Builder switchCooldownMinutes(int v) { this.switchCooldownMinutes = v; return this; }
             public Builder permissionPrefix(String v) { this.permissionPrefix = v; return this; }
+            public Builder contractCoinRewardsEnabled(boolean v) { this.contractCoinRewardsEnabled = v; return this; }
+            public Builder contractRequiredPermission(String v) { this.contractRequiredPermission = v; return this; }
             public Builder legacyPermissionAlias(String legacy, String canonical) {
                 this.legacyPermissionAliases.put(legacy, canonical);
                 return this;
