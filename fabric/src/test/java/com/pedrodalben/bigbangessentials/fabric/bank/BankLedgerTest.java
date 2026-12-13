@@ -3,8 +3,12 @@ package com.pedrodalben.bigbangessentials.fabric.bank;
 import com.pedrodalben.bigbangessentials.api.economy.EconomyOperationFingerprint;
 import com.pedrodalben.bigbangessentials.api.economy.EconomyOperationReceipt;
 import com.pedrodalben.bigbangessentials.api.economy.EconomyOperationStatus;
+import com.pedrodalben.bigbangessentials.config.ConfigManager;
+import com.pedrodalben.bigbangessentials.database.api.DatabaseAPI;
+import com.pedrodalben.bigbangessentials.economy.managers.EconomyManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -141,6 +145,22 @@ class BankLedgerTest {
             assertEquals(ready.key() + ":2", secondAttempt.key());
             assertFalse(BankCredit.completed(secondAttempt, valid));
             assertNull(db.transition(ready, COMPLETED, "bank", "stale callback", valid.id().toString()));
+        }
+    }
+
+    @Test
+    void cashExchangeStaysUnavailableWhenReloadedConfigAndActiveBackendDisagree() {
+        var economy = Mockito.mock(EconomyManager.class);
+        try (var db = Mockito.mockStatic(DatabaseAPI.class);
+             var config = Mockito.mockStatic(ConfigManager.class);
+             var manager = Mockito.mockStatic(EconomyManager.class)) {
+            db.when(DatabaseAPI::isAvailable).thenReturn(true);
+            config.when(ConfigManager::getEconomyBackend).thenReturn("DATABASE");
+            manager.when(EconomyManager::getInstance).thenReturn(economy);
+            Mockito.when(economy.isEnabled()).thenReturn(true);
+            Mockito.when(economy.isDatabaseBacked()).thenReturn(false, true);
+            assertFalse(BankCredit.available());
+            assertTrue(BankCredit.available());
         }
     }
 

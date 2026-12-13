@@ -16,8 +16,9 @@ final class BankCredit {
     private BankCredit() {}
 
     static boolean available() {
-        return DatabaseAPI.isAvailable() && "DATABASE".equals(ConfigManager.getEconomyBackend())
-                && EconomyManager.getInstance().isEnabled();
+        if (!DatabaseAPI.isAvailable() || !"DATABASE".equals(ConfigManager.getEconomyBackend())) return false;
+        var economy = EconomyManager.getInstance();
+        return economy.isDatabaseBacked() && economy.isEnabled();
     }
 
     static CompletableFuture<EconomyOperationReceipt> find(BankLedger.Entry entry) {

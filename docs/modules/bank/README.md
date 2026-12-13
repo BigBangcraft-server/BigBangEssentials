@@ -6,7 +6,7 @@ O banco converte CobbleDollars em coins do BigBangEssentials. O jogador pode con
 
 1. Em um servidor dedicado Fabric 1.21.1 com Java 21, troque o JAR do Essentials pelo JAR Fabric que inclui o banco. Mantenha uma versão do Essentials em `mods/`.
 2. Instale CobbleDollars `2.0.0+Beta-6.1+1.21.1` e as dependências dele, incluindo Cobblemon e Fabric API. O Essentials pode carregar sem o provedor. O banco usa um menu vanilla, sem extensão do Essentials no cliente.
-3. Configure `backend: DATABASE` em `economy.json` e habilite a economia e o banco de dados do Essentials. SQLite e MySQL são backends da economia. O diário deste banco fica no mundo em SQLite. Use um único servidor com acesso de escrita a cada mundo.
+3. Configure `backend: DATABASE` em `economy.json` e habilite a economia e o banco de dados do Essentials. Alterações do backend da economia exigem reiniciar o servidor, pois o Essentials o seleciona na inicialização. SQLite e MySQL são backends da economia. O diário deste banco fica no mundo em SQLite. Use um único servidor com acesso de escrita a cada mundo.
 4. Após a primeira execução, edite `<mundo ativo>/serverconfig/bigbangessentials/bank.json` e reinicie. A configuração inicial gera o arquivo com novas trocas desativadas.
 
 ```json

@@ -612,6 +612,11 @@ private final ScheduledExecutorService saveExecutor = Executors.newSingleThreadS
         return ConfigManager.isEconomyEnabled() && (!databaseMode || databaseBackend != null);
     }
 
+    /** Reports the backend bound at startup, even if a config reload changed the configured backend. */
+    public boolean isDatabaseBacked() {
+        return databaseBackend != null;
+    }
+
     public String getCurrencySymbol() {
         return ConfigManager.getCurrencySymbol();
     }
