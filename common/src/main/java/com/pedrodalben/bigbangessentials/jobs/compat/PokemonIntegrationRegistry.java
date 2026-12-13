@@ -74,6 +74,7 @@ public class PokemonIntegrationRegistry {
 
     public synchronized void shutdownAll() {
         initialized.set(false);
+        com.pedrodalben.bigbangessentials.jobs.health.IntegrationHealthService.getInstance().invalidateAll();
         for (OptionalJobsIntegration integration : integrations.values()) {
             try {
                 integration.shutdown();
@@ -94,25 +95,36 @@ public class PokemonIntegrationRegistry {
         initializeAll();
     }
 
+    static String canonicalId(String id) {
+        return switch (id.toLowerCase(Locale.ROOT)) {
+            case "cobblemon" -> "cobblemon_base";
+            case "trainers", "breeding", "pasture", "fossils" -> "cobblemon_" + id.toLowerCase(Locale.ROOT);
+            case "raid_dens" -> "cobblemon_raids";
+            default -> id.toLowerCase(Locale.ROOT);
+        };
+    }
+
     public IntegrationStatus probe(String integrationId) {
-        OptionalJobsIntegration integration = integrations.get(integrationId.toLowerCase());
+        var current = getStatus(integrationId);
+        if (current.isOperational()) return current;
+        OptionalJobsIntegration integration = integrations.get(canonicalId(integrationId));
         if (integration == null) {
             return IntegrationStatus.quick(integrationId, IntegrationState.MOD_NOT_INSTALLED, "none",
                     "Integration not found in registry", List.of(), List.of());
         }
         IntegrationStatus probed = integration.probeApi();
-        statuses.put(integrationId, probed);
+        statuses.put(canonicalId(integrationId), probed);
         return probed;
     }
 
     public void updateStatus(String integrationId, IntegrationStatus newStatus) {
         if (integrationId != null && newStatus != null) {
-            statuses.put(integrationId, newStatus);
+            statuses.put(canonicalId(integrationId), newStatus);
         }
     }
 
     public IntegrationStatus getStatus(String integrationId) {
-        return statuses.getOrDefault(integrationId.toLowerCase(),
+        return statuses.getOrDefault(canonicalId(integrationId),
                 IntegrationStatus.quick(integrationId, IntegrationState.NOT_PROBED, "none",
                         "Not initialized yet", List.of(), List.of()));
     }
@@ -137,7 +149,7 @@ public class PokemonIntegrationRegistry {
     }
 
     public OptionalJobsIntegration getIntegration(String integrationId) {
-        return integrations.get(integrationId.toLowerCase());
+        return integrations.get(canonicalId(integrationId));
     }
 
     private void logStatus(IntegrationStatus status) {

@@ -39,7 +39,7 @@ public class IntegrationHealthService {
             }
             IntegrationState state = compatStatus.state();
             IntegrationHealthStatus healthStatus;
-            if (state == IntegrationState.ACTIVE) healthStatus = IntegrationHealthStatus.AVAILABLE;
+            if (state.readyForJobs()) healthStatus = IntegrationHealthStatus.AVAILABLE;
             else if (state == IntegrationState.DEGRADED) healthStatus = IntegrationHealthStatus.DEGRADED;
             else healthStatus = IntegrationHealthStatus.UNAVAILABLE;
 

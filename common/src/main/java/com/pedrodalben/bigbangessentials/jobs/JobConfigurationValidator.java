@@ -50,6 +50,9 @@ public class JobConfigurationValidator {
                     if (loc == null) {
                         LOGGER.warn("Invalid registry ID format '{}' in file: {}, job: {}", targetId, filename, job.id);
                     } else {
+                        // Species IDs belong to the Cobblemon species registry, not vanilla entity types.
+                        JobActionType type = JobActionType.fromString(actType);
+                        if (type == JobActionType.POKEMON_CAPTURED || type == JobActionType.DEX_ENTRY_ADDED) continue;
                         boolean found = false;
                         if (actType.contains("BLOCK")) {
                             found = BuiltInRegistries.BLOCK.containsKey(loc);

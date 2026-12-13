@@ -57,7 +57,7 @@ public class JobCommandService {
         if (job.requiredIntegration != null && !job.requiredIntegration.isBlank()) {
             var st = com.pedrodalben.bigbangessentials.jobs.compat.PokemonIntegrationRegistry.getInstance()
                     .getStatus(job.requiredIntegration);
-            if (st == null || st.state() != com.pedrodalben.bigbangessentials.jobs.compat.IntegrationState.ACTIVE)
+            if (st == null || !st.state().readyForJobs())
                 return JoinResult.INTEGRATION_UNAVAILABLE;
         }
 

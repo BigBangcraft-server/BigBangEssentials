@@ -43,6 +43,17 @@ class IntegrationBridgeTest {
         DexDiscoveryService.getInstance();
     }
 
+    @Test
+    void catalogIdsResolveToRegisteredBridges() {
+        assertEquals("cobblemon_base", PokemonIntegrationRegistry.canonicalId("Cobblemon"));
+        assertEquals("cobblemon_trainers", PokemonIntegrationRegistry.canonicalId("trainers"));
+        assertEquals("cobblemon_raids", PokemonIntegrationRegistry.canonicalId("raid_dens"));
+        assertEquals("custom", PokemonIntegrationRegistry.canonicalId("custom"));
+        for (var state : IntegrationState.values())
+            assertEquals(state == IntegrationState.ACTIVE || state == IntegrationState.SUBSCRIPTION_SUCCEEDED,
+                    state.readyForJobs());
+    }
+
     // ========== IntegrationState lifecycle tests ==========
 
     @Test

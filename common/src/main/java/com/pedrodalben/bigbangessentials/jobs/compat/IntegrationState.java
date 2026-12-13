@@ -22,7 +22,12 @@ public enum IntegrationState {
     DISABLED_CONFIGURATION;
 
     public boolean isOperational() {
-        return this == ACTIVE || this == DEGRADED;
+        return readyForJobs() || this == DEGRADED;
+    }
+
+    // A subscribed bridge can accept the very first job action.
+    public boolean readyForJobs() {
+        return this == SUBSCRIPTION_SUCCEEDED || this == ACTIVE;
     }
 
     public boolean isHealthy() {

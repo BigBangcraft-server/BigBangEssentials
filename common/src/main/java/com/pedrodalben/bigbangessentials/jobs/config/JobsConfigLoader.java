@@ -271,6 +271,7 @@ public class JobsConfigLoader {
         for (Path file : files) {
             String fileName = file.getFileName().toString();
             try {
+                if (fileName.equals("researcher.json")) repairLegacyResearcher(file);
                 JsonObject root = readJson(file);
                 JobDefinition job = parseProfession(root, fileName);
                 String fileId = fileName.replace(".json", "");
@@ -309,7 +310,7 @@ public class JobsConfigLoader {
                 .visibleWithoutPermission(getBool(root, "visible-without-permission", true))
                 .unlockedByDefault(getBool(root, "unlocked-by-default", true))
                 .licenseRequired(getBool(root, "license-required", false))
-                .requiredIntegration(getStringOrNull(root, "required-integration"))
+                .requiredIntegration(professionIntegration(id, getStringOrNull(root, "required-integration")))
                 .maxLevel(getInt(root, "max-level", 100))
                 .maxDailyEarnings(getDouble(root, "max-daily-earnings", -1))
                 .moneyBonusPerLevel(getDouble(root, "money-bonus-per-level", 0.5))
@@ -708,6 +709,19 @@ public class JobsConfigLoader {
         Files.writeString(file, content);
     }
 
+    // Built-in specializations used to all require the base mod, even without their own event source.
+    static String professionIntegration(String id, String configured) {
+        if (!"cobblemon".equalsIgnoreCase(configured)) return configured;
+        return switch (id) {
+            case "trainer" -> "cobblemon_trainers";
+            case "breeder" -> "cobblemon_breeding";
+            case "pasture_keeper" -> "cobblemon_pasture";
+            case "paleontologist" -> "cobblemon_fossils";
+            case "raider" -> "cobblemon_raids";
+            default -> configured;
+        };
+    }
+
     private static String buildDefaultProfessionJson(String id) {
         switch (id) {
             case "miner":
@@ -925,7 +939,25 @@ public class JobsConfigLoader {
             "  \"messages\":{\"join\":\"&aVocê agora é um Pescador!\",\"leave\":\"&cVocê deixou a profissão de Pescador.\",\"level-up\":\"&aParabéns! Nível %level% de Pescador! +%points% pontos\"}\n}";
     }
 
-    private static String buildResearcherJson() {
+    // The old built-in template had a stray brace. Never overwrite a customized profession.
+    static void repairLegacyResearcher(Path file) throws IOException {
+        String corrected = buildResearcherJson();
+        String broken = corrected.replace("1000}},\"DEX-ENTRY-ADDED\"", "1000}}},\"DEX-ENTRY-ADDED\"");
+        if (broken.equals(corrected) || !Files.readString(file).replace("\r\n", "\n").strip().equals(broken)) return;
+        JsonParser.parseString(corrected).getAsJsonObject();
+        Path temp = Files.createTempFile(file.getParent(), "researcher-", ".tmp");
+        try {
+            Files.writeString(temp, corrected);
+            Path backup = file.resolveSibling("researcher.json.bak-" + UUID.randomUUID());
+            Files.copy(file, backup);
+            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            LOGGER.info("Repaired legacy researcher profession, backup at {}", backup);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    static String buildResearcherJson() {
         return "{\n  \"id\":\"researcher\",\"enabled\":true,\"display-name\":\"Pesquisador Pokémon\",\n" +
             "  \"short-description\":\"Capture Pokémon e registre na Pokédex\",\n" +
             "  \"description\":\"Especialização Pokémon focada em captura e pesquisa de novas espécies.\",\n" +
@@ -936,7 +968,7 @@ public class JobsConfigLoader {
             "  \"max-level\":100,\"xp-curve\":{\"type\":\"polynomial\",\"base\":150,\"multiplier\":1.2,\"exponent\":1.6},\n" +
             "  \"max-daily-earnings\":15000,\"money-bonus-per-level\":1.0,\"max-level-money-bonus\":100.0,\"skill-points-every\":3,\n" +
             "  \"reset-progress-on-leave\":false,\n" +
-            "  \"actions\":{\"POKEMON-CAPTURED\":{\"cobblemon:mewtwo\":{\"money\":500,\"xp\":1000}}},\"DEX-ENTRY-ADDED\":{}},\n" +
+            "  \"actions\":{\"POKEMON-CAPTURED\":{\"cobblemon:mewtwo\":{\"money\":500,\"xp\":1000}},\"DEX-ENTRY-ADDED\":{}},\n" +
             "  \"how-to-earn\":{\"money-header\":\"Como ganhar dinheiro\",\"xp-header\":\"Como ganhar XP\",\"money-lines\":[\"Capture Pokémon selvagens.\",\"Registre novas espécies na Pokédex para bônus extras.\",\"Pokémon lendários pagam recompensas enormes.\"],\"xp-lines\":[\"Cada captura e registro concede XP.\"],\"example-targets\":[\"cobblemon:pikachu\",\"cobblemon:charizard\",\"cobblemon:mewtwo\"]},\n" +
             "  \"license-objectives\":[{\"objective-id\":\"capture_50\",\"action-type\":\"POKEMON_CAPTURED\",\"required-amount\":50,\"progress-message\":\"Capture 50 Pokémon\"},{\"objective-id\":\"dex_30\",\"action-type\":\"DEX_ENTRY_ADDED\",\"required-amount\":30,\"progress-message\":\"Registre 30 espécies na Pokédex\"}],\n" +
             "  \"crate-rewards\":[{\"actions\":[],\"key-id\":\"iniciante\",\"key-display-name\":\"Chave Iniciante\",\"chance\":0.02,\"amount\":1,\"minimum-job-level\":10,\"daily-limit\":3,\"cooldown-seconds\":3600,\"priority\":10,\"one-reward-per-action\":true,\"physical-key\":false},{\"actions\":[],\"key-id\":\"intermediaria\",\"key-display-name\":\"Chave Intermediária\",\"chance\":0.01,\"amount\":1,\"minimum-job-level\":25,\"daily-limit\":2,\"cooldown-seconds\":5400,\"priority\":20,\"one-reward-per-action\":true,\"physical-key\":false},{\"actions\":[],\"key-id\":\"avancada\",\"key-display-name\":\"Chave Avançada\",\"chance\":0.005,\"amount\":1,\"minimum-job-level\":50,\"daily-limit\":1,\"cooldown-seconds\":7200,\"priority\":30,\"one-reward-per-action\":true,\"physical-key\":false},{\"actions\":[],\"key-id\":\"lendaria\",\"key-display-name\":\"Chave Lendária\",\"chance\":0.002,\"amount\":1,\"minimum-job-level\":80,\"daily-limit\":1,\"cooldown-seconds\":14400,\"priority\":40,\"one-reward-per-action\":true,\"physical-key\":false}],\"skills\":{},\"level-up-rewards\":{},\n" +
