@@ -57,7 +57,7 @@ BigBangEssentials é um mod server-side para servidores Minecraft rodando **Fabr
 - Dashboard web com API REST e WebSocket
 - PlaceholderAPI própria, LuckPerms e FTB Ranks
 
-O mod funciona exclusivamente no servidor. Clientes vanilla conseguem conectar sem instalar nada.
+Instale o BigBangEssentials apenas no servidor. No Fabric, o mod carrega exclusivamente no servidor dedicado. O cliente e o servidor integrado do singleplayer não carregam o Essentials. Os demais mods do servidor podem exigir instalação também no cliente.
 
 ---
 

@@ -11,7 +11,7 @@
     "homepage": "https://github.com/pedro-dalben/BigBangEssentials"
   },
   "license": "MIT",
-  "environment": "*",
+  "environment": "server",
   "entrypoints": {
     "main": [
       "com.pedrodalben.bigbangessentials.fabric.FabricModEntrypoint"
