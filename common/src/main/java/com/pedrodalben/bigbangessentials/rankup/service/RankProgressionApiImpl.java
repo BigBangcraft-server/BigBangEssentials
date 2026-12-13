@@ -22,8 +22,6 @@ public class RankProgressionApiImpl implements RankProgressionApi {
     @Override
     public RankupProgressionSnapshot getProgression(UUID playerId) {
         RankupRank current = manager.getCurrentRank(playerId);
-        RankupRank next = manager.getNextRank(playerId);
-        
         return new RankupProgressionSnapshot(playerId, current != null ? current.id() : "", current != null ? current.order() : 0, java.time.Instant.now());
     }
 

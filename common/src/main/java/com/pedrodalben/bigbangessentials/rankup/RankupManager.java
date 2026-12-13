@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.rankup;
 
 import com.pedrodalben.bigbangessentials.api.EconomyAPI;
+import com.pedrodalben.bigbangessentials.database.DatabaseManager;
 import com.pedrodalben.bigbangessentials.economy.gems.manager.GemsManager;
 import com.pedrodalben.bigbangessentials.rankup.bridge.CobblemonBridge;
 import com.pedrodalben.bigbangessentials.rankup.bridge.CobblemonBridgeFactory;
@@ -205,11 +206,27 @@ public class RankupManager {
     }
 
     public RankupRank getCurrentRank(UUID uuid) {
-        return getEligibilitySnapshot(uuid).currentRank();
+        var resolution = resolveRankForLookup(uuid, config);
+        return resolution == null ? null : resolution.rank();
     }
 
     public RankupRank getNextRank(UUID uuid) {
-        return getEligibilitySnapshot(uuid).nextRank();
+        RankupConfig activeConfig = config;
+        var resolution = resolveRankForLookup(uuid, activeConfig);
+        if (resolution == null) return null;
+        RankupRank current = resolution.rank();
+        RankupPlayerData data = getPlayerData(uuid);
+        if (current == null && data != null && data.isLoading()) return null;
+        return activeConfig.getNextEnabledRank(current);
+    }
+
+    // Jobs can request ranks from a SQLite completion callback. Promotion eligibility queues economy queries.
+    private RankupRankResolutionResult resolveRankForLookup(UUID uuid, RankupConfig activeConfig) {
+        if (uuid == null || activeConfig == null || !activeConfig.isEnabled() || !DatabaseManager.getInstance().isReady()) {
+            return null;
+        }
+        var resolution = luckPermsService.resolveRankResolution(uuid, activeConfig);
+        return resolution.status() == RankupRankResolutionResult.ResolutionStatus.INTEGRATION_UNAVAILABLE ? null : resolution;
     }
 
     public RankupEligibilitySnapshot getEligibilitySnapshot(UUID uuid) {
@@ -222,7 +239,7 @@ public class RankupManager {
         }
 
         // 1. Check Database availability
-        if (!com.pedrodalben.bigbangessentials.database.DatabaseManager.getInstance().isReady()) {
+        if (!DatabaseManager.getInstance().isReady()) {
             return new RankupEligibilitySnapshot(
                     uuid, null, null, RankupEligibilityState.DATABASE_UNAVAILABLE,
                     RankupRankResolutionResult.configurationError("Database is not ready"),
