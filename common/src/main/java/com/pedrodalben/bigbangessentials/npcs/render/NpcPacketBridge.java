@@ -3,6 +3,7 @@ package com.pedrodalben.bigbangessentials.npcs.render;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
@@ -162,10 +163,16 @@ public final class NpcPacketBridge {
     // ------------------------------------------------------------------
 
     public static ClientboundRotateHeadPacket rotateHead(int entityId, float yaw) {
-        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
-        buffer.writeVarInt(entityId);
-        buffer.writeByte((byte) (int) (yaw * 256.0F / 360.0F));
-        return ClientboundRotateHeadPacket.STREAM_CODEC.decode(buffer);
+        // Use Netty's writeByte(int) across loaders. Fabric lacks the patched byte overload.
+        ByteBuf bytes = Unpooled.buffer(6);
+        try {
+            FriendlyByteBuf buffer = new FriendlyByteBuf(bytes);
+            buffer.writeVarInt(entityId);
+            bytes.writeByte((int) (yaw * 256.0F / 360.0F));
+            return ClientboundRotateHeadPacket.STREAM_CODEC.decode(buffer);
+        } finally {
+            bytes.release();
+        }
     }
 
     public static ClientboundMoveEntityPacket.Rot rotateBody(int entityId, float yaw, float pitch) {
