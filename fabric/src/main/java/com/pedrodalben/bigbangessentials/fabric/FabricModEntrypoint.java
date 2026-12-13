@@ -1,6 +1,8 @@
 package com.pedrodalben.bigbangessentials.fabric;
 
 import com.pedrodalben.bigbangessentials.BigBangEssentials;
+import com.pedrodalben.bigbangessentials.fabric.bank.BankCommands;
+import com.pedrodalben.bigbangessentials.fabric.bank.FabricBank;
 import com.pedrodalben.bigbangessentials.fabric.impl.FabricPlatformProvider;
 import com.pedrodalben.bigbangessentials.fabric.impl.FabricTextDisplayMetadataFactory;
 import com.pedrodalben.bigbangessentials.holograms.render.TextDisplayMetadata;
@@ -21,6 +23,7 @@ public class FabricModEntrypoint implements ModInitializer {
 
         // Initialize common systems
         BigBangEssentials.init();
+        FabricBank.register();
 
         // Register Fabric-specific events
         com.pedrodalben.bigbangessentials.fabric.listener.FabricEvents.register();
@@ -33,9 +36,11 @@ public class FabricModEntrypoint implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             BigBangEssentials.GameEvents.onServerStarted(server);
+            FabricBank.start(server);
         });
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            FabricBank.stop(server);
             BigBangEssentials.GameEvents.onServerStopping(server);
             com.pedrodalben.bigbangessentials.teleportation.DirectTeleport.RandomTeleportManager.getInstance().onServerStop();
             com.pedrodalben.bigbangessentials.tablist.TablistEventHandler.onServerStop(server);
@@ -45,6 +50,7 @@ public class FabricModEntrypoint implements ModInitializer {
         // Register Command Registration event
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             BigBangEssentials.GameEvents.onRegisterCommands(dispatcher);
+            if (environment.includeDedicated) BankCommands.register(dispatcher);
         });
     }
 }
