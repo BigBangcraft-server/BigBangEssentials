@@ -1,7 +1,6 @@
 package com.pedrodalben.bigbangessentials.crates;
 
 import com.pedrodalben.bigbangessentials.crates.domain.CrateDefinition;
-import com.pedrodalben.bigbangessentials.crates.domain.CrateKeyType;
 import com.pedrodalben.bigbangessentials.crates.domain.CrateLocation;
 import com.pedrodalben.bigbangessentials.crates.domain.KeyDefinition;
 import com.pedrodalben.bigbangessentials.crates.integration.CrateEconomyIntegration;
@@ -36,10 +35,13 @@ import com.pedrodalben.bigbangessentials.crates.service.CratePendingDeliveryServ
 import com.pedrodalben.bigbangessentials.crates.service.CrateService;
 import com.pedrodalben.bigbangessentials.crates.service.RewardEligibilityService;
 import com.pedrodalben.bigbangessentials.crates.service.RewardService;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -155,7 +157,7 @@ public class CrateModuleContext {
             List<KeyDefinition> jsonKeys = jsonKeyRepo.findAll();
             for (KeyDefinition key : jsonKeys) {
                 if (!keyRepository.existsById(key.getId())) {
-                    normalizeKeyDefaults(key);
+                    fillPhysicalKeyDefaults(key);
                     keyRepository.save(key);
                     LOGGER.info("Migrated key '{}' from JSON to database", key.getId());
                 }
@@ -166,10 +168,9 @@ public class CrateModuleContext {
 
         try {
             for (KeyDefinition key : keyRepository.findAll()) {
-                boolean changed = normalizeKeyDefaults(key);
-                if (changed) {
+                if (fillPhysicalKeyDefaults(key)) {
                     keyRepository.save(key);
-                    LOGGER.info("Normalized existing key '{}' to PHYSICAL with default item", key.getId());
+                    LOGGER.info("Filled missing physical key defaults for '{}'", key.getId());
                 }
             }
         } catch (Exception e) {
@@ -190,19 +191,15 @@ public class CrateModuleContext {
         }
     }
 
-    private boolean normalizeKeyDefaults(KeyDefinition key) {
+    private boolean fillPhysicalKeyDefaults(KeyDefinition key) {
+        if (key.isVirtual()) return false;
         boolean changed = false;
-        if (key.getKeyType() == CrateKeyType.VIRTUAL) {
-            key.setKeyType(CrateKeyType.PHYSICAL);
-            changed = true;
-        }
-        if (key.getName() != null && !key.getName().toLowerCase().startsWith("chave ")) {
+        if (key.getName() != null && !key.getName().toLowerCase(Locale.ROOT).startsWith("chave ")) {
             key.setName("Chave " + key.getName());
             changed = true;
         }
         if (key.getPhysicalItem() == null || key.getPhysicalItem().isEmpty()) {
-            net.minecraft.world.item.ItemStack defaultItem = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TRIPWIRE_HOOK);
-            key.setPhysicalItem(defaultItem);
+            key.setPhysicalItem(new ItemStack(Items.TRIPWIRE_HOOK));
             changed = true;
         }
         return changed;

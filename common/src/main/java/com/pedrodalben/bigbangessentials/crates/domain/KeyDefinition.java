@@ -119,9 +119,9 @@ public class KeyDefinition {
         KeyDefinition key = new KeyDefinition(id, name);
 
         if (json.has("active")) key.active = json.get("active").getAsBoolean();
-        if (json.has("keyType")) {
+        if (json.has("keyType") && !json.get("keyType").isJsonNull()) {
             key.keyType = CrateKeyType.valueOf(json.get("keyType").getAsString());
-        } else if (json.has("virtual")) {
+        } else if (json.has("virtual") && !json.get("virtual").isJsonNull()) {
             key.keyType = json.get("virtual").getAsBoolean() ? CrateKeyType.VIRTUAL : CrateKeyType.PHYSICAL;
         }
         if (json.has("requiredPermission")) key.requiredPermission = json.get("requiredPermission").getAsString();

@@ -50,9 +50,8 @@ public class JdbcKeyRepository extends JdbcRepository implements KeyRepository {
         KeyDefinition key = new KeyDefinition(id, name);
         key.setActive(active);
 
-        if ("PHYSICAL".equals(keyTypeStr)) {
-            key.setKeyType(CrateKeyType.PHYSICAL);
-        } else {
+        // A missing type uses the physical default, just like a legacy JSON definition.
+        if ("VIRTUAL".equalsIgnoreCase(keyTypeStr)) {
             key.setKeyType(CrateKeyType.VIRTUAL);
         }
 
