@@ -2,6 +2,8 @@ package com.pedrodalben.bigbangessentials.holograms.service;
 
 import com.pedrodalben.bigbangessentials.holograms.api.HologramDefinition;
 import com.pedrodalben.bigbangessentials.holograms.visibility.ChunkSpatialIndex;
+import com.pedrodalben.bigbangessentials.holograms.api.HologramVisibilityPolicy;
+import com.pedrodalben.bigbangessentials.holograms.api.HologramLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
@@ -17,6 +19,7 @@ public final class HologramRegistry {
 
     private final Map<String, ManagedHologram> holograms = new LinkedHashMap<>();
     private final ChunkSpatialIndex spatialIndex = new ChunkSpatialIndex();
+    private final Map<ResourceLocation, Set<String>> globals = new HashMap<>();
     private final AtomicInteger nextEntityId = new AtomicInteger(1_500_000_000);
 
     public ManagedHologram add(HologramDefinition definition) {
@@ -31,7 +34,16 @@ public final class HologramRegistry {
             : UUID.nameUUIDFromBytes(("bigbang-hologram:" + id).getBytes(StandardCharsets.UTF_8));
         ManagedHologram hologram = new ManagedHologram(entityId, entityUuid, definition, hasAnyPlaceholders, playerScopedPlaceholders);
         holograms.put(id, hologram);
-        spatialIndex.add(id, definition.location());
+        if (existing != null) {
+            removeGlobal(existing.definition);
+            hologram.viewers.addAll(existing.viewers);
+        }
+        HologramLocation loc = definition.location();
+        spatialIndex.add(id, new HologramLocation(loc.dimension(), loc.x() + definition.offsetX(),
+            loc.y() + definition.offsetY(), loc.z() + definition.offsetZ()));
+        if (definition.visibilityPolicy() == HologramVisibilityPolicy.GLOBAL) {
+            globals.computeIfAbsent(loc.dimensionId(), ignored -> new HashSet<>()).add(id);
+        }
         LOGGER.debug("Registered hologram {}", id);
         return hologram;
     }
@@ -40,6 +52,7 @@ public final class HologramRegistry {
         String normalized = HologramDefinition.normalizeId(id);
         ManagedHologram removed = holograms.remove(normalized);
         if (removed != null) {
+            removeGlobal(removed.definition);
             spatialIndex.remove(normalized);
             LOGGER.debug("Unregistered hologram {}", normalized);
         }
@@ -69,6 +82,7 @@ public final class HologramRegistry {
     public void clear() {
         holograms.clear();
         spatialIndex.clear();
+        globals.clear();
         LOGGER.debug("Cleared all holograms from registry");
     }
 
@@ -78,6 +92,22 @@ public final class HologramRegistry {
 
     public Set<String> queryNearby(ResourceLocation dimension, double x, double z, int radius) {
         return spatialIndex.query(dimension, x, z, radius);
+    }
+
+    private void removeGlobal(HologramDefinition def) {
+        ResourceLocation dimension = def.location().dimensionId();
+        Set<String> ids = globals.get(dimension);
+        if (ids != null && ids.remove(def.id()) && ids.isEmpty()) globals.remove(dimension);
+    }
+
+    public Set<String> candidates(ResourceLocation dimension, double x, double z, int radius) {
+        Set<String> ids = queryNearby(dimension, x, z, radius);
+        ids.addAll(globals.getOrDefault(dimension, Set.of()));
+        return ids;
+    }
+
+    ManagedHologram byCanonicalId(String id) {
+        return holograms.get(id);
     }
 
     public int allocateEntityId() {
@@ -92,6 +122,11 @@ public final class HologramRegistry {
         private final HologramDefinition definition;
         private final boolean hasAnyPlaceholders;
         private final boolean playerScopedPlaceholders;
+        final Set<UUID> viewers = new HashSet<>();
+        boolean animated;
+        final boolean restricted;
+        long nextPageTick = Long.MAX_VALUE;
+        long nextContentTick = Long.MAX_VALUE;
         private int activePage;
         private long nextUpdateTick = Long.MAX_VALUE;
         private ComponentCache globalCache;
@@ -102,6 +137,9 @@ public final class HologramRegistry {
             this.entityId = entityId;
             this.entityUuid = entityUuid;
             this.definition = definition;
+            this.restricted = definition.pages().stream().anyMatch(page -> !page.requiredPermission().isBlank()
+                || page.lines().stream().anyMatch(line -> !line.requiredPermission().isBlank()));
+            this.activePage = Math.min(definition.defaultPage(), definition.pages().size() - 1);
             this.hasAnyPlaceholders = hasAnyPlaceholders;
             this.playerScopedPlaceholders = playerScopedPlaceholders;
         }
