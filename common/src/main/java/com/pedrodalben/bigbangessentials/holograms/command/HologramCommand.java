@@ -69,8 +69,7 @@ public final class HologramCommand {
         root.then(diagnosticsCmd());
         root.then(statsCmd());
         root.then(viewersCmd());
-        root.then(exportCmd());
-        root.then(importCmd());
+        HologramTools.register(root);
 
         var rootNode = dispatcher.register(root);
         dispatcher.register(Commands.literal("hologram").redirect(rootNode));
@@ -98,7 +97,7 @@ public final class HologramCommand {
         return false;
     }
 
-    private static boolean hasPermission(CommandSourceStack source, String permission) {
+    static boolean hasPermission(CommandSourceStack source, String permission) {
         ServerPlayer player = source.getPlayer();
         if (player == null) return source.hasPermission(4);
         return source.hasPermission(4)
@@ -108,9 +107,10 @@ public final class HologramCommand {
 
     // ─── Suggestion providers ──────────────────────────────────────────
 
-    private static CompletableFuture<Suggestions> suggestIds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    static CompletableFuture<Suggestions> suggestIds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+        builder.suggest(".selected").suggest(".nearest");
         for (HologramDefinition def : BigBangHolograms.getApi().getDefinitions()) {
-            builder.suggest(def.id());
+            builder.suggest("\"" + def.id() + "\"");
         }
         return builder.buildFuture();
     }
@@ -146,6 +146,8 @@ public final class HologramCommand {
     private static CompletableFuture<Suggestions> suggestPageIndices(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
         String id = safeGetArg(ctx, "id");
         if (id == null) return builder.buildFuture();
+        try { id = HologramTools.resolve(ctx.getSource(),id); }
+        catch (com.mojang.brigadier.exceptions.CommandSyntaxException ex) { return builder.buildFuture(); }
         var def = BigBangHolograms.getApi().findDefinition(id);
         if (def.isEmpty()) return builder.buildFuture();
         for (int i = 0; i < def.get().pages().size(); i++) {
@@ -157,6 +159,8 @@ public final class HologramCommand {
     private static CompletableFuture<Suggestions> suggestLineIndices(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
         String id = safeGetArg(ctx, "id");
         if (id == null) return builder.buildFuture();
+        try { id = HologramTools.resolve(ctx.getSource(),id); }
+        catch (com.mojang.brigadier.exceptions.CommandSyntaxException ex) { return builder.buildFuture(); }
         var def = BigBangHolograms.getApi().findDefinition(id);
         if (def.isEmpty()) return builder.buildFuture();
         int page = parseOptionalPage(ctx);
@@ -171,8 +175,8 @@ public final class HologramCommand {
 
     // ─── Argument helpers ──────────────────────────────────────────────
 
-    private static String getId(CommandContext<CommandSourceStack> ctx) {
-        return StringArgumentType.getString(ctx, "id");
+    static String getId(CommandContext<CommandSourceStack> ctx) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        return HologramTools.resolve(ctx.getSource(), StringArgumentType.getString(ctx, "id"));
     }
 
     private static String getNewId(CommandContext<CommandSourceStack> ctx) {
@@ -217,7 +221,7 @@ public final class HologramCommand {
         source.sendFailure(Component.literal("§c" + message));
     }
 
-    private static HologramDefinitionBuilder copyDefinition(HologramDefinition src, String newId) {
+    static HologramDefinitionBuilder copyDefinition(HologramDefinition src, String newId) {
         return HologramDefinition.builder(newId)
             .ownerId(src.ownerId())
             .location(src.location())
@@ -250,10 +254,10 @@ public final class HologramCommand {
             .createdAt(src.createdAt());
     }
 
-    private static boolean checkSystemManaged(CommandSourceStack source, HologramDefinition def) {
+    static boolean checkSystemManaged(CommandSourceStack source, HologramDefinition def) {
         if (def.persistenceMode() == com.pedrodalben.bigbangessentials.holograms.api.HologramPersistenceMode.SYSTEM_MANAGED) {
             ServerPlayer player = source.getPlayer();
-            if (player == null) return source.hasPermission(4);
+            if (player == null) return !source.hasPermission(4);
             if (!source.hasPermission(4) && !PermissionAPI.hasPermission(player.getUUID(), HologramPermissions.ADMIN)
                 && !PermissionAPI.hasPermission(player.getUUID(), HologramPermissions.SYSTEM_MANAGED)) {
                 sendError(source, "Holograma gerenciado pelo sistema. Requer permissao: " + HologramPermissions.SYSTEM_MANAGED);
@@ -270,7 +274,7 @@ public final class HologramCommand {
         HologramDefinitionBuilder apply(HologramDefinitionBuilder builder, HologramDefinition current);
     }
 
-    private static int mutateHologram(CommandSourceStack source, String id, HologramMutator mutator) {
+    static int mutateHologram(CommandSourceStack source, String id, HologramMutator mutator) {
         Optional<HologramDefinition> existing = findHologram(id);
         if (existing.isEmpty()) {
             sendError(source, "Holograma nao encontrado: " + id);
@@ -281,7 +285,7 @@ public final class HologramCommand {
             BigBangHolograms.getApi().update(id, builder -> mutator.apply(builder, existing.get()));
             sendSuccess(source, "Holograma atualizado.");
             return 1;
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
             sendError(source, e.getMessage());
             return 0;
         }
@@ -309,6 +313,9 @@ public final class HologramCommand {
     private static int help(CommandSourceStack source, String topic) {
         source.sendSuccess(() -> Component.literal("§6==== BigBangHolograms ===="), false);
         if (topic == null) {
+            source.sendSuccess(() -> Component.literal("§e/bbholo editor .nearest §7- Abre o editor e seleciona o holograma"), false);
+            source.sendSuccess(() -> Component.literal("§e/bbholo line edit .selected 1 1 §7- Edita a primeira linha"), false);
+            source.sendSuccess(() -> Component.literal("§e/bbholo backup create §7- Salva os hologramas administrativos"), false);
             source.sendSuccess(() -> Component.literal("§e/bbholo help <topico> §7- Mostra ajuda detalhada"), false);
             source.sendSuccess(() -> Component.literal("§e/bbholo list §7- Lista hologramas"), false);
             source.sendSuccess(() -> Component.literal("§e/bbholo create <id> §7- Cria holograma"), false);
@@ -367,9 +374,9 @@ public final class HologramCommand {
         return Commands.literal("create")
             .requires(s -> hasPermission(s, HologramPermissions.CREATE))
             .then(Commands.argument("id", StringArgumentType.string())
-                .executes(ctx -> createHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"), "§6Novo holograma"))
+                .executes(ctx -> createHologram(ctx.getSource(), getId(ctx), "§6Novo holograma"))
                 .then(Commands.argument("text", StringArgumentType.greedyString())
-                    .executes(ctx -> createHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> createHologram(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "text")))));
     }
 
@@ -387,10 +394,10 @@ public final class HologramCommand {
                 .lines(List.of(text))
                 .persistent(true)
                 .build();
-            BigBangHolograms.getApi().createOrUpdate(def);
+            BigBangHolograms.getApi().create(def);
             sendSuccess(source, "Holograma criado: " + def.id());
             return 1;
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
             sendError(source, e.getMessage());
             return 0;
         }
@@ -403,7 +410,7 @@ public final class HologramCommand {
             .requires(s -> hasPermission(s, HologramPermissions.INFO))
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> infoHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"))));
+                .executes(ctx -> infoHologram(ctx.getSource(), getId(ctx))));
     }
 
     private static int infoHologram(CommandSourceStack source, String id) {
@@ -453,7 +460,7 @@ public final class HologramCommand {
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .executes(ctx -> {
-                    String id = StringArgumentType.getString(ctx, "id");
+                    String id = getId(ctx);
                     return mutateHologram(ctx.getSource(), id, (b, c) -> b.enabled(true));
                 }));
     }
@@ -464,7 +471,7 @@ public final class HologramCommand {
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .executes(ctx -> {
-                    String id = StringArgumentType.getString(ctx, "id");
+                    String id = getId(ctx);
                     return mutateHologram(ctx.getSource(), id, (b, c) -> b.enabled(false));
                 }));
     }
@@ -477,7 +484,7 @@ public final class HologramCommand {
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .executes(ctx -> {
-                    String id = StringArgumentType.getString(ctx, "id");
+                    String id = getId(ctx);
                     Optional<HologramDefinition> opt = findHologram(id);
                     if (opt.isEmpty()) { sendError(ctx.getSource(), "Holograma nao encontrado: " + id); return 0; }
                     if (checkSystemManaged(ctx.getSource(), opt.get())) return 0;
@@ -497,11 +504,11 @@ public final class HologramCommand {
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("target", StringArgumentType.string())
                     .executes(ctx -> cloneHologram(ctx.getSource(),
-                        StringArgumentType.getString(ctx, "source"),
+                        HologramTools.resolve(ctx.getSource(), StringArgumentType.getString(ctx, "source")),
                         StringArgumentType.getString(ctx, "target"), false))
                     .then(Commands.literal("--here")
                         .executes(ctx -> cloneHologram(ctx.getSource(),
-                            StringArgumentType.getString(ctx, "source"),
+                            HologramTools.resolve(ctx.getSource(), StringArgumentType.getString(ctx, "source")),
                             StringArgumentType.getString(ctx, "target"), true)))));
     }
 
@@ -523,7 +530,7 @@ public final class HologramCommand {
             BigBangHolograms.getApi().createOrUpdate(cloned);
             sendSuccess(source, "Holograma clonado: " + targetId);
             return 1;
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
             sendError(source, e.getMessage());
             return 0;
         }
@@ -538,7 +545,7 @@ public final class HologramCommand {
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("newId", StringArgumentType.string())
                     .executes(ctx -> renameHologram(ctx.getSource(),
-                        StringArgumentType.getString(ctx, "id"),
+                        getId(ctx),
                         StringArgumentType.getString(ctx, "newId")))));
     }
 
@@ -553,7 +560,7 @@ public final class HologramCommand {
             BigBangHolograms.getApi().createOrUpdate(renamed);
             sendSuccess(source, "Holograma renomeado: " + id + " -> " + renamed.id());
             return 1;
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
             sendError(source, e.getMessage());
             return 0;
         }
@@ -566,7 +573,7 @@ public final class HologramCommand {
             .requires(s -> hasPermission(s, HologramPermissions.DELETE))
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> deleteHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"))));
+                .executes(ctx -> deleteHologram(ctx.getSource(), getId(ctx))));
     }
 
     private static final java.util.Map<java.util.UUID, java.util.Map<String, Long>> PENDING_DELETES = new java.util.concurrent.ConcurrentHashMap<>();
@@ -612,7 +619,7 @@ public final class HologramCommand {
             .requires(s -> hasPermission(s, HologramPermissions.TELEPORT))
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> teleportToHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"))));
+                .executes(ctx -> teleportToHologram(ctx.getSource(), getId(ctx))));
     }
 
     private static int teleportToHologram(CommandSourceStack source, String id) {
@@ -636,7 +643,7 @@ public final class HologramCommand {
             .requires(s -> hasPermission(s, HologramPermissions.MOVE))
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> movehere(ctx.getSource(), StringArgumentType.getString(ctx, "id"))));
+                .executes(ctx -> movehere(ctx.getSource(), getId(ctx))));
     }
 
     private static int movehere(CommandSourceStack source, String id) {
@@ -658,11 +665,11 @@ public final class HologramCommand {
                 .then(Commands.argument("x", DoubleArgumentType.doubleArg())
                     .then(Commands.argument("y", DoubleArgumentType.doubleArg())
                         .then(Commands.argument("z", DoubleArgumentType.doubleArg())
-                            .executes(ctx -> moveTo(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                            .executes(ctx -> moveTo(ctx.getSource(), getId(ctx),
                                 DoubleArgumentType.getDouble(ctx, "x"), DoubleArgumentType.getDouble(ctx, "y"),
                                 DoubleArgumentType.getDouble(ctx, "z"), null))
                             .then(Commands.argument("dimension", StringArgumentType.string())
-                                .executes(ctx -> moveTo(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                                .executes(ctx -> moveTo(ctx.getSource(), getId(ctx),
                                     DoubleArgumentType.getDouble(ctx, "x"), DoubleArgumentType.getDouble(ctx, "y"),
                                     DoubleArgumentType.getDouble(ctx, "z"),
                                     StringArgumentType.getString(ctx, "dimension"))))))));
@@ -725,9 +732,9 @@ public final class HologramCommand {
                     .then(Commands.argument("otherId", StringArgumentType.string())
                         .suggests(HologramCommand::suggestIds)
                         .executes(ctx -> align(ctx.getSource(),
-                            StringArgumentType.getString(ctx, "id"),
+                            getId(ctx),
                             StringArgumentType.getString(ctx, "axis"),
-                            StringArgumentType.getString(ctx, "otherId"))))));
+                            HologramTools.resolve(ctx.getSource(), StringArgumentType.getString(ctx, "otherId")))))));
     }
 
     private static int align(CommandSourceStack source, String id, String axis, String otherId) {
@@ -762,7 +769,7 @@ public final class HologramCommand {
                         for (String p : new String[]{"top","bottom"}) builder.suggest(p);
                         return builder.buildFuture();
                     })
-                    .executes(ctx -> setOrigin(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> setOrigin(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "position")))));
     }
 
@@ -787,7 +794,7 @@ public final class HologramCommand {
                         for (String m : new String[]{"fixed","vertical","horizontal","center","yaw"}) builder.suggest(m);
                         return builder.buildFuture();
                     })
-                    .executes(ctx -> setFacing(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> setFacing(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "mode")))));
     }
 
@@ -810,9 +817,9 @@ public final class HologramCommand {
             .requires(s -> hasPermission(s, HologramPermissions.EDIT))
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> setPermission(ctx.getSource(), StringArgumentType.getString(ctx, "id"), ""))
+                .executes(ctx -> setPermission(ctx.getSource(), getId(ctx), ""))
                 .then(Commands.argument("permission", StringArgumentType.string())
-                    .executes(ctx -> setPermission(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> setPermission(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "permission")))));
     }
 
@@ -830,7 +837,7 @@ public final class HologramCommand {
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("blocks", IntegerArgumentType.integer(1))
-                    .executes(ctx -> mutateHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> mutateHologram(ctx.getSource(), getId(ctx),
                         (b, c) -> b.displayDistance(IntegerArgumentType.getInteger(ctx, "blocks"))))));
     }
 
@@ -840,7 +847,7 @@ public final class HologramCommand {
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("blocks", IntegerArgumentType.integer(1))
-                    .executes(ctx -> mutateHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> mutateHologram(ctx.getSource(), getId(ctx),
                         (b, c) -> b.updateDistance(IntegerArgumentType.getInteger(ctx, "blocks"))))));
     }
 
@@ -850,7 +857,7 @@ public final class HologramCommand {
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("ticks", IntegerArgumentType.integer(0))
-                    .executes(ctx -> mutateHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> mutateHologram(ctx.getSource(), getId(ctx),
                         (b, c) -> b.refreshIntervalTicks(IntegerArgumentType.getInteger(ctx, "ticks"))))));
     }
 
@@ -864,19 +871,19 @@ public final class HologramCommand {
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("flag", StringArgumentType.word())
                     .suggests(HologramCommand::suggestFlags)
-                    .executes(ctx -> flagAdd(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> flagAdd(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "flag"))))));
         flagRoot.then(Commands.literal("remove")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("flag", StringArgumentType.word())
                     .suggests(HologramCommand::suggestFlags)
-                    .executes(ctx -> flagRemove(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> flagRemove(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "flag"))))));
         flagRoot.then(Commands.literal("list")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> flagList(ctx.getSource(), StringArgumentType.getString(ctx, "id")))));
+                .executes(ctx -> flagList(ctx.getSource(), getId(ctx)))));
         return flagRoot;
     }
 
@@ -937,12 +944,12 @@ public final class HologramCommand {
                     .suggests(HologramCommand::suggestPageIndices)
                     .then(Commands.argument("content", StringArgumentType.greedyString())
                         .executes(ctx -> lineAdd(ctx.getSource(),
-                            StringArgumentType.getString(ctx, "id"),
+                            getId(ctx),
                             IntegerArgumentType.getInteger(ctx, "page") - 1,
                             StringArgumentType.getString(ctx, "content")))))
                 .then(Commands.argument("content", StringArgumentType.greedyString())
                     .executes(ctx -> lineAdd(ctx.getSource(),
-                        StringArgumentType.getString(ctx, "id"), 0,
+                        getId(ctx), 0,
                         StringArgumentType.getString(ctx, "content"))))));
         lineRoot.then(Commands.literal("insert")
             .then(Commands.argument("id", StringArgumentType.string())
@@ -953,7 +960,7 @@ public final class HologramCommand {
                         .suggests(HologramCommand::suggestLineIndices)
                         .then(Commands.argument("content", StringArgumentType.greedyString())
                             .executes(ctx -> lineInsert(ctx.getSource(),
-                                StringArgumentType.getString(ctx, "id"),
+                                getId(ctx),
                                 IntegerArgumentType.getInteger(ctx, "page") - 1,
                                 IntegerArgumentType.getInteger(ctx, "index") - 1,
                                 StringArgumentType.getString(ctx, "content"))))))));
@@ -965,8 +972,17 @@ public final class HologramCommand {
                     .then(Commands.argument("index", IntegerArgumentType.integer(1))
                         .suggests(HologramCommand::suggestLineIndices)
                         .then(Commands.argument("content", StringArgumentType.greedyString())
+                            .suggests((ctx, builder) -> {
+                                var def = findHologram(getId(ctx)).orElse(null);
+                                int p = IntegerArgumentType.getInteger(ctx, "page") - 1;
+                                int i = IntegerArgumentType.getInteger(ctx, "index") - 1;
+                                if (def != null && p < def.pages().size() && i < def.pages().get(p).lines().size()) {
+                                    builder.suggest(def.pages().get(p).lines().get(i).persistentValue());
+                                }
+                                return builder.buildFuture();
+                            })
                             .executes(ctx -> lineSet(ctx.getSource(),
-                                StringArgumentType.getString(ctx, "id"),
+                                getId(ctx),
                                 IntegerArgumentType.getInteger(ctx, "page") - 1,
                                 IntegerArgumentType.getInteger(ctx, "index") - 1,
                                 StringArgumentType.getString(ctx, "content"))))))));
@@ -1071,6 +1087,7 @@ public final class HologramCommand {
                                 .executes(ctx -> lineFlagRemove(ctx.getSource(), getId(ctx), parseOptionalPage(ctx),
                                     IntegerArgumentType.getInteger(ctx, "index") - 1,
                                     StringArgumentType.getString(ctx, "flag"))))))));
+        HologramTools.lines(lineRoot);
         return lineRoot;
     }
 
@@ -1123,7 +1140,7 @@ public final class HologramCommand {
         return pages.get(page);
     }
 
-    private static int mutateLine(CommandSourceStack source, String id, int page, int index, java.util.function.BiFunction<List<HologramLine>, HologramDefinition, List<HologramLine>> lineMutator) {
+    static int mutateLine(CommandSourceStack source, String id, int page, int index, java.util.function.BiFunction<List<HologramLine>, HologramDefinition, List<HologramLine>> lineMutator) {
         return mutateHologram(source, id, (b, c) -> {
             HologramPage targetPage = getPage(c, page);
             List<HologramLine> lines = new ArrayList<>(targetPage.lines());
@@ -1175,18 +1192,23 @@ public final class HologramCommand {
 
     private static int lineSet(CommandSourceStack source, String id, int page, int index, String content) {
         return mutateLine(source, id, page, index, (lines, c) -> {
-            lines.set(index, HologramLine.parse(content));
+            lines.set(index, lines.get(index).replaceContent(HologramLine.parse(content)));
             return lines;
         });
     }
 
     private static int lineEdit(CommandSourceStack source, String id, int page, int index) {
-        return mutateLine(source, id, page, index, (lines, c) -> {
-            HologramLine old = lines.get(index);
-            lines.set(index, old);
-            sendSuccess(source, "Editando linha " + (index + 1) + ": " + old.persistentValue());
-            return lines;
-        });
+        var def = findHologram(id).orElse(null);
+        if (def == null || page < 0 || page >= def.pages().size() || index < 0
+            || index >= def.pages().get(page).lines().size()) {
+            sendError(source, "Linha inexistente");
+            return 0;
+        }
+        var value = def.pages().get(page).lines().get(index).persistentValue();
+        String command = "/bbholo line set \"" + def.id() + "\" " + (page+1) + " " + (index+1) + " " + value;
+        source.sendSuccess(() -> Component.literal("§e[Clique para editar] §f" + value)
+            .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, command))), false);
+        return 1;
     }
 
     private static int lineRemove(CommandSourceStack source, String id, int page, int index) {
@@ -1370,23 +1392,23 @@ public final class HologramCommand {
         pageRoot.then(Commands.literal("list")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> pageList(ctx.getSource(), StringArgumentType.getString(ctx, "id")))));
+                .executes(ctx -> pageList(ctx.getSource(), getId(ctx)))));
         pageRoot.then(Commands.literal("add")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> pageAdd(ctx.getSource(), StringArgumentType.getString(ctx, "id"), "§7Nova pagina"))
+                .executes(ctx -> pageAdd(ctx.getSource(), getId(ctx), "§7Nova pagina"))
                 .then(Commands.argument("content", StringArgumentType.greedyString())
-                    .executes(ctx -> pageAdd(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> pageAdd(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "content"))))));
         pageRoot.then(Commands.literal("insert")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("index", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
-                    .executes(ctx -> pageInsert(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> pageInsert(ctx.getSource(), getId(ctx),
                         IntegerArgumentType.getInteger(ctx, "index") - 1, "§7Nova pagina"))
                     .then(Commands.argument("content", StringArgumentType.greedyString())
-                        .executes(ctx -> pageInsert(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                        .executes(ctx -> pageInsert(ctx.getSource(), getId(ctx),
                             IntegerArgumentType.getInteger(ctx, "index") - 1,
                             StringArgumentType.getString(ctx, "content")))))));
         pageRoot.then(Commands.literal("clone")
@@ -1395,7 +1417,7 @@ public final class HologramCommand {
                 .then(Commands.argument("source", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
                     .then(Commands.argument("target", IntegerArgumentType.integer(1))
-                        .executes(ctx -> pageClone(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                        .executes(ctx -> pageClone(ctx.getSource(), getId(ctx),
                             IntegerArgumentType.getInteger(ctx, "source") - 1,
                             IntegerArgumentType.getInteger(ctx, "target") - 1))))));
         pageRoot.then(Commands.literal("remove")
@@ -1403,14 +1425,14 @@ public final class HologramCommand {
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("index", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
-                    .executes(ctx -> pageRemove(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> pageRemove(ctx.getSource(), getId(ctx),
                         IntegerArgumentType.getInteger(ctx, "index") - 1)))));
         pageRoot.then(Commands.literal("clear")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("index", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
-                    .executes(ctx -> pageClear(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> pageClear(ctx.getSource(), getId(ctx),
                         IntegerArgumentType.getInteger(ctx, "index") - 1)))));
         pageRoot.then(Commands.literal("swap")
             .then(Commands.argument("id", StringArgumentType.string())
@@ -1419,7 +1441,7 @@ public final class HologramCommand {
                     .suggests(HologramCommand::suggestPageIndices)
                     .then(Commands.argument("page2", IntegerArgumentType.integer(1))
                         .suggests(HologramCommand::suggestPageIndices)
-                        .executes(ctx -> pageSwap(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                        .executes(ctx -> pageSwap(ctx.getSource(), getId(ctx),
                             IntegerArgumentType.getInteger(ctx, "page1") - 1,
                             IntegerArgumentType.getInteger(ctx, "page2") - 1))))));
         pageRoot.then(Commands.literal("switch")
@@ -1427,11 +1449,11 @@ public final class HologramCommand {
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("page", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
-                    .executes(ctx -> pageSwitch(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> pageSwitch(ctx.getSource(), getId(ctx),
                         IntegerArgumentType.getInteger(ctx, "page") - 1, null))
                     .then(Commands.argument("player", StringArgumentType.string())
                         .suggests(HologramCommand::suggestOnlinePlayers)
-                        .executes(ctx -> pageSwitch(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                        .executes(ctx -> pageSwitch(ctx.getSource(), getId(ctx),
                             IntegerArgumentType.getInteger(ctx, "page") - 1,
                             StringArgumentType.getString(ctx, "player")))))));
         pageRoot.then(Commands.literal("default")
@@ -1439,36 +1461,36 @@ public final class HologramCommand {
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("page", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
-                    .executes(ctx -> mutateHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> mutateHologram(ctx.getSource(), getId(ctx),
                         (b, c) -> b.defaultPage(IntegerArgumentType.getInteger(ctx, "page") - 1))))));
         pageRoot.then(Commands.literal("next")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> pageNextPrev(ctx.getSource(), StringArgumentType.getString(ctx, "id"), null, true))
+                .executes(ctx -> pageNextPrev(ctx.getSource(), getId(ctx), null, true))
                 .then(Commands.argument("player", StringArgumentType.string())
                     .suggests(HologramCommand::suggestOnlinePlayers)
-                    .executes(ctx -> pageNextPrev(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> pageNextPrev(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "player"), true)))));
         pageRoot.then(Commands.literal("previous")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> pageNextPrev(ctx.getSource(), StringArgumentType.getString(ctx, "id"), null, false))
+                .executes(ctx -> pageNextPrev(ctx.getSource(), getId(ctx), null, false))
                 .then(Commands.argument("player", StringArgumentType.string())
                     .suggests(HologramCommand::suggestOnlinePlayers)
-                    .executes(ctx -> pageNextPrev(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> pageNextPrev(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "player"), false)))));
         pageRoot.then(Commands.literal("rotation")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("onoff", StringArgumentType.word())
                     .suggests((ctx, builder) -> { builder.suggest("on"); builder.suggest("off"); return builder.buildFuture(); })
-                    .executes(ctx -> pageRotation(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> pageRotation(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "onoff").equals("on"))))));
         pageRoot.then(Commands.literal("interval")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("ticks", IntegerArgumentType.integer(0))
-                    .executes(ctx -> mutateHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> mutateHologram(ctx.getSource(), getId(ctx),
                         (b, c) -> b.pageSwitchIntervalTicks(IntegerArgumentType.getInteger(ctx, "ticks")))))));
         pageRoot.then(Commands.literal("duration")
             .then(Commands.argument("id", StringArgumentType.string())
@@ -1476,14 +1498,14 @@ public final class HologramCommand {
                 .then(Commands.argument("page", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
                     .then(Commands.argument("ticks", IntegerArgumentType.integer(0))
-                        .executes(ctx -> pageDuration(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                        .executes(ctx -> pageDuration(ctx.getSource(), getId(ctx),
                             IntegerArgumentType.getInteger(ctx, "page") - 1,
                             IntegerArgumentType.getInteger(ctx, "ticks")))))));
         pageRoot.then(Commands.literal("permission")
             .then(Commands.argument("id", StringArgumentType.string()).suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("page", IntegerArgumentType.integer(1)).suggests(HologramCommand::suggestPageIndices)
                     .then(Commands.argument("permission", StringArgumentType.string())
-                        .executes(ctx -> pagePermission(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                        .executes(ctx -> pagePermission(ctx.getSource(), getId(ctx),
                             IntegerArgumentType.getInteger(ctx, "page") - 1, StringArgumentType.getString(ctx, "permission")))))));
         return pageRoot;
     }
@@ -1641,7 +1663,7 @@ public final class HologramCommand {
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("page", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
-                    .executes(ctx -> actionList(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> actionList(ctx.getSource(), getId(ctx),
                         IntegerArgumentType.getInteger(ctx, "page") - 1)))));
         actionRoot.then(Commands.literal("add")
             .then(Commands.argument("id", StringArgumentType.string())
@@ -1653,7 +1675,7 @@ public final class HologramCommand {
                         .then(Commands.argument("type", StringArgumentType.word())
                             .suggests(HologramCommand::suggestActionTypes)
                             .then(Commands.argument("payload", StringArgumentType.greedyString())
-                                .executes(ctx -> actionAdd(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                                .executes(ctx -> actionAdd(ctx.getSource(), getId(ctx),
                                     IntegerArgumentType.getInteger(ctx, "page") - 1,
                                     StringArgumentType.getString(ctx, "trigger"),
                                     StringArgumentType.getString(ctx, "type"),
@@ -1666,7 +1688,7 @@ public final class HologramCommand {
                     .then(Commands.argument("trigger", StringArgumentType.word())
                         .suggests(HologramCommand::suggestTriggers)
                         .then(Commands.argument("index", IntegerArgumentType.integer(1))
-                            .executes(ctx -> actionRemove(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                            .executes(ctx -> actionRemove(ctx.getSource(), getId(ctx),
                                 IntegerArgumentType.getInteger(ctx, "page") - 1,
                                 StringArgumentType.getString(ctx, "trigger"),
                                 IntegerArgumentType.getInteger(ctx, "index") - 1)))))));
@@ -1675,11 +1697,11 @@ public final class HologramCommand {
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("page", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
-                    .executes(ctx -> actionClear(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> actionClear(ctx.getSource(), getId(ctx),
                         IntegerArgumentType.getInteger(ctx, "page") - 1, null))
                     .then(Commands.argument("trigger", StringArgumentType.word())
                         .suggests(HologramCommand::suggestTriggers)
-                        .executes(ctx -> actionClear(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                        .executes(ctx -> actionClear(ctx.getSource(), getId(ctx),
                             IntegerArgumentType.getInteger(ctx, "page") - 1,
                             StringArgumentType.getString(ctx, "trigger")))))));
         return actionRoot;
@@ -1705,6 +1727,10 @@ public final class HologramCommand {
         try {
             t = HologramActionTrigger.valueOf(trigger.toUpperCase(Locale.ROOT));
             ty = HologramActionType.valueOf(type.toUpperCase(Locale.ROOT));
+            if (ty == HologramActionType.CONSOLE_COMMAND && !hasPermission(source,HologramPermissions.ADMIN)) {
+                sendError(source, "Ação de console requer administrador.");
+                return 0;
+            }
         } catch (IllegalArgumentException e) {
             sendError(source, "Trigger ou type invalido."); return 0;
         }
@@ -1765,48 +1791,48 @@ public final class HologramCommand {
         visRoot.then(Commands.literal("info")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> visibilityInfo(ctx.getSource(), StringArgumentType.getString(ctx, "id")))));
+                .executes(ctx -> visibilityInfo(ctx.getSource(), getId(ctx)))));
         visRoot.then(Commands.literal("default")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("mode", StringArgumentType.word())
                     .suggests((ctx, builder) -> { builder.suggest("visible"); builder.suggest("hidden"); return builder.buildFuture(); })
-                    .executes(ctx -> visibilityDefault(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> visibilityDefault(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "mode").equals("visible"))))));
         visRoot.then(Commands.literal("show")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("player", StringArgumentType.string())
                     .suggests(HologramCommand::suggestOnlinePlayers)
-                    .executes(ctx -> visibilityShow(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> visibilityShow(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "player"))))));
         visRoot.then(Commands.literal("hide")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("player", StringArgumentType.string())
                     .suggests(HologramCommand::suggestOnlinePlayers)
-                    .executes(ctx -> visibilityHide(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> visibilityHide(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "player"))))));
         visRoot.then(Commands.literal("reset")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("player", StringArgumentType.string())
                     .suggests(HologramCommand::suggestOnlinePlayers)
-                    .executes(ctx -> visibilityReset(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> visibilityReset(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "player"))))));
         visRoot.then(Commands.literal("permission")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> visibilityPermission(ctx.getSource(), StringArgumentType.getString(ctx, "id"), ""))
+                .executes(ctx -> visibilityPermission(ctx.getSource(), getId(ctx), ""))
                 .then(Commands.argument("permission", StringArgumentType.string())
-                    .executes(ctx -> visibilityPermission(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> visibilityPermission(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "permission"))))));
         visRoot.then(Commands.literal("spectator")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
                 .then(Commands.argument("mode", StringArgumentType.word())
                     .suggests((ctx, builder) -> { builder.suggest("show"); builder.suggest("hide"); return builder.buildFuture(); })
-                    .executes(ctx -> visibilitySpectator(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                    .executes(ctx -> visibilitySpectator(ctx.getSource(), getId(ctx),
                         StringArgumentType.getString(ctx, "mode").equals("show"))))));
         return visRoot;
     }
@@ -1875,7 +1901,7 @@ public final class HologramCommand {
             .executes(ctx -> save(ctx.getSource(), null))
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> save(ctx.getSource(), StringArgumentType.getString(ctx, "id"))));
+                .executes(ctx -> save(ctx.getSource(), getId(ctx))));
     }
 
     private static int save(CommandSourceStack source, String id) {
@@ -1914,7 +1940,7 @@ public final class HologramCommand {
             .executes(ctx -> diagnostics(ctx.getSource(), null))
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> diagnostics(ctx.getSource(), StringArgumentType.getString(ctx, "id"))));
+                .executes(ctx -> diagnostics(ctx.getSource(), getId(ctx))));
     }
 
     private static int diagnostics(CommandSourceStack source, String id) {
@@ -1973,7 +1999,7 @@ public final class HologramCommand {
             .requires(s -> hasPermission(s, HologramPermissions.INFO))
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> viewers(ctx.getSource(), StringArgumentType.getString(ctx, "id"))));
+                .executes(ctx -> viewers(ctx.getSource(), getId(ctx))));
     }
 
     private static int viewers(CommandSourceStack source, String id) {
@@ -1986,28 +2012,6 @@ public final class HologramCommand {
         final int finalCount = count;
         source.sendSuccess(() -> Component.literal("§6Viewers: §f" + finalCount + " §7jogadores vendo " + id), false);
         return 1;
-    }
-
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> exportCmd() {
-        return Commands.literal("export")
-            .requires(s -> hasPermission(s, HologramPermissions.EXPORT))
-            .then(Commands.argument("id", StringArgumentType.string())
-                .suggests(HologramCommand::suggestIds)
-                .executes(ctx -> exportHologram(ctx.getSource(), StringArgumentType.getString(ctx, "id"))));
-    }
-
-    private static int exportHologram(CommandSourceStack source, String id) {
-        Optional<HologramDefinition> opt = findHologram(id);
-        if (opt.isEmpty()) { sendError(source, "Holograma nao encontrado: " + id); return 0; }
-        source.sendSuccess(() -> Component.literal("§6Export: §f" + id + " §7- use /bbholo import para importar"), false);
-        return 1;
-    }
-
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> importCmd() {
-        return Commands.literal("import")
-            .requires(s -> hasPermission(s, HologramPermissions.IMPORT))
-            .then(Commands.argument("file", StringArgumentType.string())
-                .executes(ctx -> { sendSuccess(ctx.getSource(), "Import nao implementado."); return 1; }));
     }
 
     // ─── Backward compat ─────────────────────────────────────────────
