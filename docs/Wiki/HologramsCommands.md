@@ -24,6 +24,26 @@
 | `/bbholo updaterange <id> <blocos>` | Distância de atualização | `bigbangessentials.holograms.info` |
 | `/bbholo updateinterval <id> <ticks>` | Intervalo de update | `bigbangessentials.holograms.update` |
 
+## Conteúdo misto
+
+Uma linha pode usar `#ITEM:minecraft:diamond`, `#BLOCK:minecraft:gold_block`, `#HEAD:Alex` ou `#SMALL_HEAD:Alex`. Para uma textura personalizada, substitua o nome pela propriedade `textures` em Base64. O servidor usa o perfil de quem estiver conectado. Um nome sem perfil disponível pode mostrar a aparência padrão. Um ID desconhecido de item ou bloco mostra uma barreira.
+
+```mcfunction
+/bbholo create loja Ofertas
+/bbholo line add loja 1 #ITEM:minecraft:diamond
+/bbholo line scale loja 1 2 0.7
+/bbholo line add loja 1 #BLOCK:minecraft:gold_block
+/bbholo line permission loja 1 3 loja.vip
+/bbholo page add loja Novidades
+/bbholo page permission loja 2 loja.vip
+/bbholo page interval loja 100
+/bbholo page duration loja 2 60
+```
+
+O exemplo usa a página 1 por 100 ticks e a página 2 por 60 ticks. Sem a permissão `loja.vip`, a terceira linha da primeira página e toda a segunda página ficam ocultas. Use `none` para remover uma permissão e duração zero para herdar o intervalo geral. O intervalo geral zero desliga a rotação. A navegação manual pula páginas indisponíveis.
+
+O texto simples usa uma única entidade virtual por página. Páginas mistas ou com ajustes individuais usam uma entidade por linha visível. A altura reserva espaço para a próxima linha. Ajuste a altura quando aumentar a escala.
+
 ## Comandos de linha
 
 | Comando | Descrição |
@@ -61,6 +81,7 @@
 | `/bbholo page previous <id> [player]` | Página anterior |
 | `/bbholo page rotation <id> <on/off>` | Rotação automática |
 | `/bbholo page interval <id> <ticks>` | Intervalo global |
+| `/bbholo page permission <id> <page> <permissão ou none>` | Restringir página |
 | `/bbholo page duration <id> <page> <ticks>` | Duração por página |
 
 ## Comandos de ação
