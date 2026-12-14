@@ -78,7 +78,10 @@ public class JobsRepository extends JdbcRepository {
                     stmt.setInt(5, progress.getSkillPoints());
                     stmt.setInt(6, progress.isActive() ? 1 : 0);
                 }
-        ).thenApply(rows -> null);
+        ).thenApply(rows -> {
+            com.pedrodalben.bigbangessentials.holograms.service.LiveContent.invalidate("jobs:" + jobId.toLowerCase(java.util.Locale.ROOT));
+            return null;
+        });
     }
 
     public CompletableFuture<Map<String, Integer>> loadPlayerJobSkills(UUID uuid, String jobId) {
