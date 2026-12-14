@@ -1,5 +1,7 @@
 package com.pedrodalben.bigbangessentials.neoforge.impl;
 
+import com.pedrodalben.bigbangessentials.neoforge.mixin.DisplayAccessor;
+import com.pedrodalben.bigbangessentials.neoforge.mixin.TextDisplayAccessor;
 import com.pedrodalben.bigbangessentials.holograms.render.RenderSnapshot;
 import com.pedrodalben.bigbangessentials.holograms.render.VirtualTextDisplayMetadataFactory;
 import net.minecraft.network.chat.Component;
@@ -10,38 +12,30 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import com.pedrodalben.bigbangessentials.holograms.api.HologramContentType;
+import com.pedrodalben.bigbangessentials.holograms.render.ObjectDisplayContent;
+import com.pedrodalben.bigbangessentials.neoforge.mixin.ItemDisplayAccessor;
+import com.pedrodalben.bigbangessentials.neoforge.mixin.BlockDisplayAccessor;
 
 public final class NeoForgeTextDisplayMetadataFactory implements VirtualTextDisplayMetadataFactory {
     @Override
     public List<SynchedEntityData.DataValue<?>> createMetadata(RenderSnapshot snapshot) {
         List<SynchedEntityData.DataValue<?>> values = new ArrayList<>();
-        values.add(dataValue(accessor("DATA_TEXT_ID"), snapshot.text() != null ? snapshot.text() : Component.empty()));
-        values.add(dataValue(accessor("DATA_LINE_WIDTH_ID"), snapshot.lineWidth()));
-        values.add(dataValue(accessor("DATA_TEXT_OPACITY_ID"), snapshot.textOpacity()));
-        values.add(dataValue(accessor("DATA_BACKGROUND_COLOR_ID"), snapshot.backgroundColor()));
-        values.add(dataValue(accessor("DATA_STYLE_FLAGS_ID"), snapshot.textFlags()));
-        values.add(dataValue(accessor("DATA_BILLBOARD_RENDER_CONSTRAINTS_ID"), billboardId(snapshot.billboard())));
-        values.add(dataValue(accessor("DATA_VIEW_RANGE_ID"), snapshot.viewRange()));
-        values.add(dataValue(accessor("DATA_SCALE_ID"), new Vector3f(snapshot.scale(), snapshot.scale(), snapshot.scale())));
-        return values;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static EntityDataAccessor<Object> accessor(String fieldName) {
-        Class<?> owner;
-        if (fieldName.startsWith("DATA_BILLBOARD") || fieldName.startsWith("DATA_VIEW") || fieldName.startsWith("DATA_SCALE")) {
-            owner = Display.class;
+        if (snapshot.object() == null) {
+            values.add(dataValue(TextDisplayAccessor.getDataTextId(), snapshot.text() != null ? snapshot.text() : Component.empty()));
+            values.add(dataValue(TextDisplayAccessor.getDataLineWidthId(), snapshot.lineWidth()));
+            values.add(dataValue(TextDisplayAccessor.getDataTextOpacityId(), snapshot.textOpacity()));
+            values.add(dataValue(TextDisplayAccessor.getDataBackgroundColorId(), snapshot.backgroundColor()));
+            values.add(dataValue(TextDisplayAccessor.getDataStyleFlagsId(), snapshot.textFlags()));
+        } else if (snapshot.object().contentType() == HologramContentType.BLOCK) {
+            values.add(dataValue(BlockDisplayAccessor.getBlockStateId(), ObjectDisplayContent.block(snapshot.object())));
         } else {
-            owner = Display.TextDisplay.class;
+            values.add(dataValue(ItemDisplayAccessor.getItemStackId(), ObjectDisplayContent.item(snapshot.object())));
         }
-        try {
-            var field = owner.getDeclaredField(fieldName);
-            field.setAccessible(true);
-            return (EntityDataAccessor<Object>) field.get(null);
-        } catch (ReflectiveOperationException e) {
-            throw new RuntimeException("Failed to access " + owner.getSimpleName() + "." + fieldName, e);
-        }
+        values.add(dataValue(DisplayAccessor.getDataBillboardConstraintsId(), billboardId(snapshot.billboard())));
+        values.add(dataValue(DisplayAccessor.getDataViewRangeId(), snapshot.viewRange()));
+        values.add(dataValue(DisplayAccessor.getDataScaleId(), new Vector3f(snapshot.scale(), snapshot.scale(), snapshot.scale())));
+        return values;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

@@ -3,6 +3,10 @@
   "package": "com.pedrodalben.bigbangessentials.neoforge.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "BlockDisplayAccessor",
+    "ItemDisplayAccessor",
+    "DisplayAccessor",
+    "TextDisplayAccessor",
     "NpcInteractMixin",
     "PlayerListSaveInvokerMixin",
     "ServerboundInteractPacketAccessor"
