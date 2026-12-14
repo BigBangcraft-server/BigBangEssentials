@@ -34,7 +34,7 @@ public final class HologramPage {
     public static HologramPage ofLines(List<String> lines) {
         List<HologramLine> mapped = new ArrayList<>();
         for (String line : lines) {
-            mapped.add(HologramLine.text(line));
+            mapped.add(HologramLine.parse(line));
         }
         return new HologramPage(mapped);
     }

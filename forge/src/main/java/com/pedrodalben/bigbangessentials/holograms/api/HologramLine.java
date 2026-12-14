@@ -73,15 +73,33 @@ public final class HologramLine {
         );
     }
 
-    public static HologramLine text(String text, HologramContentType contentType) {
-        return new HologramLine(
-            text == null ? "" : text, null,
-            contentType,
-            0.28, 0, 0, 0,
-            1.0F, null, "",
-            EnumSet.noneOf(HologramFlag.class), "",
-            "", "", "", ""
-        );
+    public static HologramLine parse(String value) {
+        if (value == null || !value.startsWith("#")) return text(value);
+        int split = value.indexOf(':');
+        if (split < 1 || split == value.length() - 1) return text(value);
+        String payload = value.substring(split + 1).trim();
+        return switch (value.substring(0, split)) {
+            case "#ITEM" -> item(payload);
+            case "#BLOCK" -> block(payload);
+            case "#HEAD" -> head(payload);
+            case "#SMALL_HEAD" -> text(payload, HologramContentType.SMALL_HEAD);
+            default -> text(value);
+        };
+    }
+
+    public static HologramLine block(String id) {
+        return new HologramLine("", null, HologramContentType.BLOCK, 1.1, 0, 0, 0,
+            1.0F, null, "", Set.of(), "", "", "", "", id);
+    }
+
+    public static HologramLine text(String text, HologramContentType type) {
+        if (type == HologramContentType.BLOCK) return block(text);
+        if (type == HologramContentType.ITEM) return item(text);
+        if (type == null || type == HologramContentType.TEXT) return text(text);
+        String value = text == null ? "" : text;
+        boolean texture = value.length() > 16;
+        return new HologramLine("", null, type, type == HologramContentType.SMALL_HEAD ? 0.55 : 1.1, 0, 0, 0, 1.0F, null, "", Set.of(),
+            "", "", texture ? "" : value, texture ? value : "", "");
     }
 
     public static HologramLine component(Component component) {
@@ -102,7 +120,7 @@ public final class HologramLine {
         return new HologramLine(
             "", null,
             HologramContentType.ITEM,
-            0.28, 0, 0, 0,
+            1.1, 0, 0, 0,
             1.0F, null, "",
             EnumSet.noneOf(HologramFlag.class), "",
             itemId == null ? "" : itemId, "", "", ""
@@ -110,16 +128,7 @@ public final class HologramLine {
     }
 
     public static HologramLine head(String ownerOrTexture) {
-        String value = ownerOrTexture == null ? "" : ownerOrTexture;
-        boolean isTexture = value.length() > 16;
-        return new HologramLine(
-            "", null,
-            HologramContentType.HEAD,
-            0.28, 0, 0, 0,
-            1.0F, null, "",
-            EnumSet.noneOf(HologramFlag.class), "",
-            "", isTexture ? "" : value, isTexture ? value : "", ""
-        );
+        return text(ownerOrTexture, HologramContentType.HEAD);
     }
 
     public boolean isComponent() {
@@ -241,6 +250,7 @@ public final class HologramLine {
             case BLOCK:
                 return "#BLOCK:" + blockId;
             case SMALL_HEAD:
+                return "#SMALL_HEAD:" + (headOwner.isEmpty() ? headTexture : headOwner);
             case TEXT:
             default:
                 return text;
