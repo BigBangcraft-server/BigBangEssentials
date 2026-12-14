@@ -120,4 +120,29 @@ class HologramRuntimeTest {
             manager.shutdown();
         }
     }
+
+    @Test
+    void idleLoadKeepsFiveThousandDynamicHologramsOffTheQueue() {
+        var manager = BigBangHologramsManager.getInstance();
+        try {
+            manager.initialize();
+            int pending = manager.getStats().pendingContentUpdates();
+            for (int i = 0; i < 5000; i++) {
+                manager.createOrUpdate(HologramDefinition.builder("test:idle/" + i)
+                    .location(new HologramLocation(Level.OVERWORLD, i, 60, i))
+                    .lines(List.of("{player}")).build());
+            }
+            assertEquals(pending, manager.getStats().pendingContentUpdates());
+            var profiler = new com.pedrodalben.bigbangessentials.holograms.metrics.TickProfiler();
+            for (int i = 0; i < 1500; i++) {
+                profiler.begin();
+                manager.tick();
+                profiler.end();
+            }
+            System.out.println("Idle workload: " + profiler.summary());
+            assertEquals(pending, manager.getStats().pendingContentUpdates());
+        } finally {
+            manager.shutdown();
+        }
+    }
 }
