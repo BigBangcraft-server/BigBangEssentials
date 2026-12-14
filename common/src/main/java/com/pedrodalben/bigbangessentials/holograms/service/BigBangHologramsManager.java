@@ -258,6 +258,10 @@ public final class BigBangHologramsManager implements HologramService {
         ensureInitialized();
         ensureMainThread();
         String normalized = HologramDefinition.normalizeId(id);
+        return removeDefinition(normalized, true);
+    }
+
+    private boolean removeDefinition(String normalized, boolean deleteFile) {
         HologramRegistry.ManagedHologram removed = registry.remove(normalized);
         if (removed == null) {
             return false;
@@ -272,7 +276,7 @@ public final class BigBangHologramsManager implements HologramService {
             session.forcedShown().remove(normalized);
             session.forcedHidden().remove(normalized);
         }
-        persistenceService.delete(normalized);
+        if (deleteFile && removed.definition().persistent()) persistenceService.delete(normalized);
         lifecycleListeners.forEach(listener -> listener.onDeleted(normalized));
         HologramEventBus.get().post(new HologramDeleteEvent(removed.definition()));
         LOGGER.debug("Deleted hologram {}", normalized);
@@ -353,7 +357,7 @@ public final class BigBangHologramsManager implements HologramService {
             }
         }
         for (String id : toDelete) {
-            delete(id);
+            removeDefinition(id, false);
         }
         if (config.cleanupEnabled() && config.cleanupOnServerStart()) {
             legacyCleaner.cleanupLoadedLevels();
