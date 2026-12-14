@@ -1925,7 +1925,9 @@ public final class HologramCommand {
             if (opt.isEmpty()) { sendError(source, "Holograma nao encontrado: " + id); return 0; }
             HologramDefinition h = opt.get();
             source.sendSuccess(() -> Component.literal("§6Diagnostico: " + h.id()), false);
-            source.sendSuccess(() -> Component.literal("§7Scheduler: §f" + (h.pageSwitchIntervalTicks() > 0 ? "ativo" : "inativo")), false);
+            var managed = mgr.getRegistry().get(h.id());
+            source.sendSuccess(() -> Component.literal("§7Agendamento: §f" +
+                (managed.nextUpdateTick() == Long.MAX_VALUE ? "inativo" : "ativo")), false);
             source.sendSuccess(() -> Component.literal("§7Render type: §f" + h.rendererType().name()), false);
             source.sendSuccess(() -> Component.literal("§7Texto opaco: §f" + (h.textOpacity() & 0xFF)), false);
             source.sendSuccess(() -> Component.literal("§7Sombra: §f" + h.shadow() + " §7| See-through: §f" + h.seeThrough()), false);
