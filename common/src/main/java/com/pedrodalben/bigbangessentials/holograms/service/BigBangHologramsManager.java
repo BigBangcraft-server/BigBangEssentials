@@ -52,6 +52,10 @@ public final class BigBangHologramsManager implements HologramService {
     private boolean initialized;
 
     private BigBangHologramsManager() {
+        this(new HologramPersistenceService());
+    }
+
+    BigBangHologramsManager(HologramPersistenceService persistenceService) {
         this.registry = new HologramRegistry();
         this.viewerService = new ViewerService();
         this.metrics = MetricsService.getInstance();
@@ -66,7 +70,7 @@ public final class BigBangHologramsManager implements HologramService {
         this.actionEngine = new ActionEngine(this::switchPageForPlayer);
 
         this.interactionHandler = new InteractionHandler(actionEngine);
-        this.persistenceService = new HologramPersistenceService();
+        this.persistenceService = persistenceService;
 
         registerPlaceholderResolver(new PlayerPlaceholderResolver());
         BuiltInPlaceholders.registerAll(placeholderEngine);
