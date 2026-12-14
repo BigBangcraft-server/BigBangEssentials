@@ -114,7 +114,7 @@ public final class HologramRegistry {
         return nextEntityId.getAndIncrement();
     }
 
-    public record ComponentCache(Component component, long expiresAtTick, int page) {}
+    public record ComponentCache(Component component, long expiresAtTick, int page, int version) {}
 
     public static final class ManagedHologram {
         private final int entityId;

@@ -104,23 +104,23 @@ public final class RenderService {
         boolean disableAnimations = def.flags().contains(HologramFlag.DISABLE_ANIMATIONS) || def.flags().contains(HologramFlag.STATIC_CONTENT);
 
         Component text;
-        if (disablePlaceholders) {
-            HologramPage pageData = def.pages().get(page);
-            StringBuilder raw = new StringBuilder();
-            for (int i = 0; i < pageData.lines().size(); i++) {
-                if (i > 0) raw.append('\n');
-                raw.append(pageData.lines().get(i).text() != null ? pageData.lines().get(i).text() : "");
-            }
-            text = com.pedrodalben.bigbangessentials.util.ChatComponentUtil.parseColorCodes(raw.toString());
+        var cached = hologram.globalCache();
+        int version = placeholderEngine.version();
+        if (cached != null && cached.page() == page && cached.version() == version
+            && cached.expiresAtTick() >= animationTick) {
+            text = cached.component();
         } else {
-            PlaceholderEngine.ResolvedContent resolved = placeholderEngine.resolve(def, page, player);
+            var resolved = placeholderEngine.resolve(def, page, player, !disablePlaceholders);
             text = resolved.component();
-        }
-
-        String rawText = text.getString();
-        if (!disableAnimations && animationEngine.hasAnimation(rawText)) {
-            rawText = animationEngine.processAnimation(rawText, (int) animationTick, player.getUUID());
-            text = Component.literal(rawText);
+            String raw = disableAnimations ? "" : text.getString();
+            boolean animated = raw.contains("<#ANIM:") && animationEngine.hasAnimation(raw);
+            if (animated) {
+                text = Component.literal(animationEngine.processAnimation(raw, (int) animationTick, player.getUUID()));
+            }
+            if (!resolved.playerScoped() && !animated) {
+                long expires = hologram.hasAnyPlaceholders() && !disablePlaceholders ? animationTick : Long.MAX_VALUE;
+                hologram.setGlobalCache(new HologramRegistry.ComponentCache(text, expires, page, version));
+            }
         }
 
         return new RenderSnapshot(
