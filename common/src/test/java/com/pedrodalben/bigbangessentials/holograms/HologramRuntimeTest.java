@@ -206,4 +206,33 @@ class HologramRuntimeTest {
             manager.shutdown();
         }
     }
+
+    @Test
+    void skipsRestrictedPagesAndNeverSharesRestrictedLines() {
+        var manager = BigBangHologramsManager.getInstance();
+        var player = viewer();
+        try (var metadata = mockStatic(TextDisplayMetadata.class);
+             var permissions = mockStatic(com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.class)) {
+            manager.initialize();
+            var privatePage = new HologramPage(List.of(HologramLine.text("secret")), List.of(), 5, "vip", Set.of());
+            var publicPage = new HologramPage(List.of(HologramLine.text("public"),
+                HologramLine.text("hidden").withRequiredPermission("vip")));
+            manager.createOrUpdate(definition().pages(List.of(privatePage, publicPage)).build());
+            manager.showTo(player, ID);
+            var session = manager.getViewerService().getSession(player);
+            assertEquals(1, session.fingerprints().get(ID).pageIndex());
+            assertEquals(1, session.entityIdToHologram().size());
+            when(player.hasPermissions(2)).thenReturn(true);
+            manager.syncPlayerNow(player);
+            assertEquals(0, session.fingerprints().get(ID).pageIndex());
+            manager.switchPageForPlayer(player, ID, 1);
+            assertEquals(2, session.entityIdToHologram().size());
+            when(player.hasPermissions(2)).thenReturn(false);
+            manager.syncPlayerNow(player);
+            assertEquals(1, session.entityIdToHologram().size());
+        } finally {
+            manager.onPlayerDisconnect(player);
+            manager.shutdown();
+        }
+    }
 }
