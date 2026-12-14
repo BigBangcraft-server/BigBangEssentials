@@ -69,6 +69,8 @@ public final class PokeMarketPurchaseService {
                 .thenCompose(result -> {
                     failureInjector.checkpoint(PokeMarketCheckpoint.AFTER_TRANSACTION_COMMIT);
                     if (!"success".equals(result)) return CompletableFuture.completedFuture(result);
+                    com.pedrodalben.bigbangessentials.holograms.service.LiveContent.invalidate("sales");
+                    com.pedrodalben.bigbangessentials.holograms.service.LiveContent.invalidate("money");
                     return CompletableFuture.allOf(
                         notifications.createOnce(op.buyer(), "purchase-completed:" + op.id(), "PURCHASE_COMPLETED", "pokemarket.purchase.completed", "pokemarket.purchase.completed", "PURCHASE", op.id().toString(), null),
                         notifications.createOnce(op.seller(), "listing-sold:" + op.id(), "LISTING_SOLD", "pokemarket.listing.sold", "pokemarket.listing.sold", "PURCHASE", op.id().toString(), null),
