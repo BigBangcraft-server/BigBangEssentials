@@ -63,5 +63,6 @@ public class CaptureCorrelationService {
 
         JobAction capAction = JobAction.createWithId(capActionId, playerId, JobActionType.POKEMON_CAPTURED, eventSource != null ? eventSource : "cobblemon", species.toLowerCase(), capContext);
         JobActionProcessor.getInstance().process(player, capAction);
+        if (!isTraded && !isAdminSpawned) com.pedrodalben.bigbangessentials.holograms.service.Scores.capture(player);
     }
 }
