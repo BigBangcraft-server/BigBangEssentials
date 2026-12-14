@@ -43,7 +43,7 @@ public final class BigBangHologramsManager implements HologramService {
     private final HologramConfigStore configStore;
     private final LegacyCrateHologramCleaner legacyCleaner;
     private final List<HologramLifecycleListener> lifecycleListeners;
-    private final PriorityQueue<ScheduledContentUpdate> scheduledUpdates;
+    private final NavigableSet<ScheduledContentUpdate> scheduledUpdates;
 
     private HologramConfig config = HologramConfig.defaults();
     private TickProfiler profiler;
@@ -64,7 +64,8 @@ public final class BigBangHologramsManager implements HologramService {
         this.configStore = new HologramConfigStore();
         this.legacyCleaner = new LegacyCrateHologramCleaner();
         this.lifecycleListeners = new CopyOnWriteArrayList<>();
-        this.scheduledUpdates = new PriorityQueue<>(Comparator.comparingLong(ScheduledContentUpdate::tick));
+        this.scheduledUpdates = new TreeSet<>(Comparator.comparingLong(ScheduledContentUpdate::tick)
+            .thenComparing(ScheduledContentUpdate::hologramId));
 
         this.renderService = new RenderService(registry, viewerService, metrics, placeholderEngine, animationEngine);
         this.actionEngine = new ActionEngine(this::switchPageForPlayer);
@@ -614,12 +615,12 @@ public final class BigBangHologramsManager implements HologramService {
         int budget = Math.max(1, config.maxContentUpdatesPerTick());
         int processed = 0;
         while (!scheduledUpdates.isEmpty() && processed < budget) {
-            ScheduledContentUpdate scheduled = scheduledUpdates.peek();
+            ScheduledContentUpdate scheduled = scheduledUpdates.first();
             if (scheduled.tick() > tickCounter) {
                 break;
             }
-            scheduledUpdates.poll();
-            HologramRegistry.ManagedHologram hologram = registry.get(scheduled.hologramId());
+            scheduledUpdates.pollFirst();
+            HologramRegistry.ManagedHologram hologram = registry.byCanonicalId(scheduled.hologramId());
             if (hologram == null || hologram.nextUpdateTick() != scheduled.tick()) {
                 continue;
             }
