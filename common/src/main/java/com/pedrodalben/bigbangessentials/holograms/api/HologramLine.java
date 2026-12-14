@@ -216,14 +216,14 @@ public final class HologramLine {
     }
 
     public HologramLine withFlagAdded(HologramFlag flag) {
-        Set<HologramFlag> newFlags = EnumSet.copyOf(this.flags);
+        Set<HologramFlag> newFlags = flags.isEmpty() ? EnumSet.noneOf(HologramFlag.class) : EnumSet.copyOf(flags);
         newFlags.add(flag);
         return new HologramLine(text, component, contentType, height, offsetX, offsetY, offsetZ,
             scale, facing, requiredPermission, newFlags, animation, itemId, headOwner, headTexture, blockId);
     }
 
     public HologramLine withFlagRemoved(HologramFlag flag) {
-        Set<HologramFlag> newFlags = EnumSet.copyOf(this.flags);
+        Set<HologramFlag> newFlags = flags.isEmpty() ? EnumSet.noneOf(HologramFlag.class) : EnumSet.copyOf(flags);
         newFlags.remove(flag);
         return new HologramLine(text, component, contentType, height, offsetX, offsetY, offsetZ,
             scale, facing, requiredPermission, newFlags, animation, itemId, headOwner, headTexture, blockId);
