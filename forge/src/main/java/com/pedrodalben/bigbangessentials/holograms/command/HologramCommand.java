@@ -1156,7 +1156,7 @@ public final class HologramCommand {
         return mutateHologram(source, id, (b, c) -> {
             HologramPage targetPage = getPage(c, page);
             List<HologramLine> lines = new ArrayList<>(targetPage.lines());
-            lines.add(HologramLine.text(content));
+            lines.add(HologramLine.parse(content));
             List<HologramPage> pages = new ArrayList<>(c.pages());
             pages.set(page, new HologramPage(lines, targetPage.actions(), targetPage.durationTicks(),
                 targetPage.requiredPermission(), targetPage.flags()));
@@ -1167,14 +1167,14 @@ public final class HologramCommand {
     private static int lineInsert(CommandSourceStack source, String id, int page, int index, String content) {
         return mutateLine(source, id, page, index, (lines, c) -> {
             if (index < 0 || index > lines.size()) throw new IllegalArgumentException("Indice invalido: " + (index + 1));
-            lines.add(index, HologramLine.text(content));
+            lines.add(index, HologramLine.parse(content));
             return lines;
         });
     }
 
     private static int lineSet(CommandSourceStack source, String id, int page, int index, String content) {
         return mutateLine(source, id, page, index, (lines, c) -> {
-            lines.set(index, HologramLine.text(content));
+            lines.set(index, HologramLine.parse(content));
             return lines;
         });
     }
