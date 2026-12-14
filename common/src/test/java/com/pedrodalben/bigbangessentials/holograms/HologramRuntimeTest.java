@@ -145,4 +145,39 @@ class HologramRuntimeTest {
             manager.shutdown();
         }
     }
+
+    private ServerPlayer viewer() {
+        var player = mock(ServerPlayer.class);
+        var level = mock(net.minecraft.server.level.ServerLevel.class);
+        when(player.getUUID()).thenReturn(UUID.randomUUID());
+        when(player.level()).thenReturn(level);
+        when(player.serverLevel()).thenReturn(level);
+        when(level.dimension()).thenReturn(Level.OVERWORLD);
+        when(player.chunkPosition()).thenReturn(new net.minecraft.world.level.ChunkPos(0, 0));
+        player.connection = mock(net.minecraft.server.network.ServerGamePacketListenerImpl.class);
+        return player;
+    }
+
+    @Test
+    void keepsLegacyPagesAndRoundTripsLayoutActionsAndPermissions() {
+        var legacy = com.google.gson.JsonParser.parseString("[['hello','#ITEM:diamond','#BLOCK:stone','#HEAD:Alex']]").getAsJsonArray();
+        var lines = PageCodec.read(legacy).get(0).lines();
+        assertEquals(HologramContentType.ITEM, lines.get(1).contentType());
+        assertEquals(HologramContentType.BLOCK, lines.get(2).contentType());
+        assertEquals(HologramContentType.HEAD, lines.get(3).contentType());
+        var line = lines.get(1).withHeight(1.2).withOffset(1, 2, 3).withScale(0.6f)
+            .withFacing("fixed").withRequiredPermission("vip.line").withFlagAdded(HologramFlag.DISABLE_SHADOW);
+        var action = new HologramAction(HologramActionTrigger.RIGHT_CLICK, HologramActionType.MESSAGE, "ok");
+        var page = new HologramPage(List.of(line), List.of(action), 47, "vip.page", Set.of());
+        var read = PageCodec.read(PageCodec.write(List.of(page))).get(0);
+        assertEquals(47, read.durationTicks());
+        assertEquals("vip.page", read.requiredPermission());
+        assertEquals("ok", read.actions().get(0).payload());
+        var restored = read.lines().get(0);
+        assertEquals("#ITEM:diamond", restored.persistentValue());
+        assertEquals(2, restored.offsetY());
+        assertEquals("vip.line", restored.requiredPermission());
+        assertEquals(0.6f, restored.scale());
+        assertTrue(restored.flags().contains(HologramFlag.DISABLE_SHADOW));
+    }
 }
