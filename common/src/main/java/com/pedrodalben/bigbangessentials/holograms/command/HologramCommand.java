@@ -1479,6 +1479,12 @@ public final class HologramCommand {
                         .executes(ctx -> pageDuration(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
                             IntegerArgumentType.getInteger(ctx, "page") - 1,
                             IntegerArgumentType.getInteger(ctx, "ticks")))))));
+        pageRoot.then(Commands.literal("permission")
+            .then(Commands.argument("id", StringArgumentType.string()).suggests(HologramCommand::suggestIds)
+                .then(Commands.argument("page", IntegerArgumentType.integer(1)).suggests(HologramCommand::suggestPageIndices)
+                    .then(Commands.argument("permission", StringArgumentType.string())
+                        .executes(ctx -> pagePermission(ctx.getSource(), StringArgumentType.getString(ctx, "id"),
+                            IntegerArgumentType.getInteger(ctx, "page") - 1, StringArgumentType.getString(ctx, "permission")))))));
         return pageRoot;
     }
 
@@ -1600,6 +1606,17 @@ public final class HologramCommand {
     private static int pageRotation(CommandSourceStack source, String id, boolean enabled) {
         int ticks = enabled ? 100 : 0;
         return mutateHologram(source, id, (b, c) -> b.pageSwitchIntervalTicks(ticks));
+    }
+
+    private static int pagePermission(CommandSourceStack source, String id, int pageIndex, String permission) {
+        return mutateHologram(source, id, (b, c) -> {
+            List<HologramPage> pages = new ArrayList<>(c.pages());
+            if (pageIndex < 0 || pageIndex >= pages.size()) throw new IllegalArgumentException("Pagina invalida.");
+            HologramPage current = pages.get(pageIndex);
+            pages.set(pageIndex, new HologramPage(current.lines(), current.actions(), current.durationTicks(),
+                permission.equalsIgnoreCase("none") ? "" : permission, current.flags()));
+            return b.pages(pages);
+        });
     }
 
     private static int pageDuration(CommandSourceStack source, String id, int pageIndex, int ticks) {
