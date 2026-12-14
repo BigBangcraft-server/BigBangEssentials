@@ -28,6 +28,9 @@ public final class ActionEngine {
         String payload = action.payload();
 
         switch (type) {
+            case OPEN_MENU -> com.pedrodalben.bigbangessentials.menu.MenuSystem.getInstance().getMenuService()
+                .openMenu(player, payload, new com.pedrodalben.bigbangessentials.menu.session.MenuContext(
+                    player.getUUID(), "pt_BR", java.util.Map.of(), java.util.Map.of(), "holograms", definition.id(), java.util.UUID.randomUUID()));
             case PLAYER_COMMAND -> executePlayerCommand(player, payload);
             case CONSOLE_COMMAND -> executeConsoleCommand(player, payload);
             case MESSAGE -> executeMessage(player, payload);
