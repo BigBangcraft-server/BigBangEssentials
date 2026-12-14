@@ -7,10 +7,10 @@ public record RenderFingerprint(
 ) {
     public static RenderFingerprint compute(RenderSnapshot snapshot, int pageIndex) {
         long contentHash = snapshot.text() != null ? snapshot.text().hashCode() : 0;
-        long transformHash = Double.doubleToLongBits(snapshot.offsetX())
-            ^ Double.doubleToLongBits(snapshot.offsetY())
-            ^ Double.doubleToLongBits(snapshot.offsetZ())
-            ^ Float.floatToIntBits(snapshot.scale());
+        if (snapshot.object() != null) contentHash = snapshot.object().persistentValue().hashCode();
+        long transformHash = java.util.Objects.hash(snapshot.location(), snapshot.offsetX(), snapshot.offsetY(),
+            snapshot.offsetZ(), snapshot.scale(), snapshot.lineWidth(), snapshot.textOpacity(),
+            snapshot.backgroundColor(), snapshot.textFlags(), snapshot.viewRange(), snapshot.billboard());
         return new RenderFingerprint(contentHash, pageIndex, transformHash);
     }
 }
