@@ -413,6 +413,7 @@ public final class BigBangHologramsManager implements HologramService {
         int crates = 0;
         int viewerEntries = 0;
         for (HologramRegistry.ManagedHologram hologram : registry.getAllManaged()) {
+            viewerEntries += hologram.viewers.size();
             if (hologram.definition().persistent()) {
                 persistent++;
             }
@@ -421,7 +422,8 @@ public final class BigBangHologramsManager implements HologramService {
             }
         }
         int sessionCount = viewerService.getSessionCount();
-        return metrics.buildStats(registry.size(), persistent, crates, sessionCount, viewerEntries, 0.0, scheduledUpdates.size());
+        return metrics.buildStats(registry.size(), persistent, crates, sessionCount, viewerEntries,
+            sessionCount == 0 ? 0.0 : (double) viewerEntries / sessionCount, scheduledUpdates.size());
     }
 
     @Override
