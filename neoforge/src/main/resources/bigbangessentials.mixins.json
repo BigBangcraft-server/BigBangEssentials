@@ -3,6 +3,8 @@
   "package": "com.pedrodalben.bigbangessentials.neoforge.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "EntityAccessor",
+    "InteractionAccessor",
     "BlockDisplayAccessor",
     "ItemDisplayAccessor",
     "DisplayAccessor",

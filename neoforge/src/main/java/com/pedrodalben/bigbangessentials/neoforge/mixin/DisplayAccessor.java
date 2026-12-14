@@ -22,4 +22,34 @@ public interface DisplayAccessor {
     static EntityDataAccessor<Vector3f> getDataScaleId() {
         throw new AssertionError();
     }
+
+    @Accessor("DATA_BRIGHTNESS_OVERRIDE_ID")
+    static EntityDataAccessor<Integer> getBrightness() {
+        throw new AssertionError();
+    }
+
+    @Accessor("DATA_GLOW_COLOR_OVERRIDE_ID")
+    static EntityDataAccessor<Integer> getGlow() {
+        throw new AssertionError();
+    }
+
+    @Accessor("DATA_LEFT_ROTATION_ID")
+    static EntityDataAccessor<org.joml.Quaternionf> getRotation() {
+        throw new AssertionError();
+    }
+
+    @Accessor("DATA_TRANSLATION_ID")
+    static EntityDataAccessor<Vector3f> getTranslation() {
+        throw new AssertionError();
+    }
+
+    @Accessor("DATA_TRANSFORMATION_INTERPOLATION_DURATION_ID")
+    static EntityDataAccessor<Integer> getDuration() {
+        throw new AssertionError();
+    }
+
+    @Accessor("DATA_TRANSFORMATION_INTERPOLATION_START_DELTA_TICKS_ID")
+    static EntityDataAccessor<Integer> getStart() {
+        throw new AssertionError();
+    }
 }
