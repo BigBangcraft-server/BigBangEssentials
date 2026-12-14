@@ -9,6 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.pedrodalben.bigbangessentials.holograms.api.HologramLine;
+import com.pedrodalben.bigbangessentials.holograms.render.DisplayStyle;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -123,6 +125,24 @@ public final class HologramRegistry {
         private final boolean playerScopedPlaceholders;
         final Set<UUID> viewers = new HashSet<>();
         boolean animated;
+        private final DisplayStyle baseStyle;
+        private long styleTick = Long.MIN_VALUE;
+        private DisplayStyle animatedStyle;
+
+        public DisplayStyle style(long tick, boolean animate) {
+            if (!animate || !objectAnimation) return baseStyle;
+            if (animatedStyle == null || styleTick != tick) {
+                animatedStyle = DisplayStyle.of(definition, tick, true);
+                styleTick = tick;
+            }
+            return animatedStyle;
+        }
+
+        boolean objectAnimation;
+        boolean npcUnavailable;
+        boolean clock;
+        List<HologramLine> extraLines = List.of();
+        public List<HologramLine> extraLines() { return extraLines; }
         final boolean restricted;
         long nextPageTick = Long.MAX_VALUE;
         long nextContentTick = Long.MAX_VALUE;
@@ -135,8 +155,9 @@ public final class HologramRegistry {
             this.entityId = entityId;
             this.entityUuid = entityUuid;
             this.definition = definition;
+            this.baseStyle = DisplayStyle.of(definition,0,false);
             this.restricted = definition.pages().stream().anyMatch(page -> !page.requiredPermission().isBlank()
-                || page.lines().stream().anyMatch(line -> !line.requiredPermission().isBlank()));
+                || page.lines().stream().anyMatch(line -> !line.requiredPermission().isBlank() || !line.extras().condition().isBlank()));
             this.activePage = Math.min(definition.defaultPage(), definition.pages().size() - 1);
             this.hasAnyPlaceholders = hasAnyPlaceholders;
             this.playerScopedPlaceholders = playerScopedPlaceholders;
