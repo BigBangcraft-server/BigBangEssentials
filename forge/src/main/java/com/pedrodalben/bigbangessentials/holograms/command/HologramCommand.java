@@ -1199,7 +1199,7 @@ public final class HologramCommand {
     private static int lineClone(CommandSourceStack source, String id, int page, int index) {
         return mutateLine(source, id, page, index, (lines, c) -> {
             HologramLine cloned = lines.get(index);
-            lines.add(index + 1, HologramLine.text(cloned.persistentValue()));
+            lines.add(index + 1, cloned);
             return lines;
         });
     }
@@ -1519,8 +1519,7 @@ public final class HologramCommand {
         HologramPage src = def.pages().get(sourceIdx);
         return mutateHologram(source, id, (b, c) -> {
             List<HologramPage> pages = new ArrayList<>(c.pages());
-            List<HologramLine> clonedLines = src.lines().stream()
-                .map(l -> HologramLine.text(l.persistentValue())).toList();
+            List<HologramLine> clonedLines = src.lines();
             pages.add(targetIdx, new HologramPage(clonedLines, src.actions(), src.durationTicks(),
                 src.requiredPermission(), src.flags()));
             return b.pages(pages);
