@@ -15,6 +15,10 @@ public final class BuiltInPlaceholders {
 
     private BuiltInPlaceholders() {}
 
+    public static double serverMspt(net.minecraft.server.MinecraftServer server) {
+        return server.getAverageTickTime();
+    }
+
     public static void registerAll(PlaceholderEngine engine) {
         engine.register(new OnlinePlayersResolver());
         engine.register(new MaxPlayersResolver());
@@ -132,7 +136,7 @@ public final class BuiltInPlaceholders {
             MinecraftServer server = Platform.getCurrentServer();
             if (server == null) return "0";
 
-            double avgMs = (double) server.getAverageTickTime();
+            double avgMs = serverMspt(server);
             return switch (placeholder) {
                 case "server_tps" -> {
                     double tps = Math.min(20.0, 1000.0 / Math.max(avgMs, 1.0));
