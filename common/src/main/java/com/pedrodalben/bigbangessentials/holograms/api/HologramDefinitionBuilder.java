@@ -252,7 +252,7 @@ public final class HologramDefinitionBuilder {
     }
 
     public HologramDefinitionBuilder flags(Set<HologramFlag> flags) {
-        this.flags = flags == null ? EnumSet.noneOf(HologramFlag.class) : EnumSet.copyOf(flags);
+        this.flags = flags == null || flags.isEmpty() ? EnumSet.noneOf(HologramFlag.class) : EnumSet.copyOf(flags);
         return this;
     }
 
