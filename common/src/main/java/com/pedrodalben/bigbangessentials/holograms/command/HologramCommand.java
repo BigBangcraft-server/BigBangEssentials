@@ -1849,9 +1849,9 @@ public final class HologramCommand {
         if (target == null) { sendError(source, "Jogador nao encontrado."); return 0; }
         if (!BigBangHolograms.getApi().exists(id)) { sendError(source, "Holograma nao encontrado."); return 0; }
         var session = BigBangHologramsManager.getInstance().getViewerService().getSession(target);
-        session.forcedShown().remove(id);
-        session.forcedHidden().remove(id);
-        BigBangHologramsManager.getInstance().onPlayerStateInvalidated(target);
+        String canonical = HologramDefinition.normalizeId(id);
+        session.forcedShown().remove(canonical);
+        session.forcedHidden().remove(canonical);
         BigBangHologramsManager.getInstance().syncPlayerNow(target);
         sendSuccess(source, "Visibilidade resetada para " + playerName);
         return 1;
