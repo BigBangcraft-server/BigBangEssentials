@@ -1875,11 +1875,7 @@ public final class HologramCommand {
             BigBangHolograms.getApi().update(id, b -> b);
             sendSuccess(source, "Holograma salvo: " + id);
         } else {
-            for (HologramDefinition def : BigBangHolograms.getApi().getDefinitions()) {
-                if (def.persistent()) {
-                    BigBangHolograms.getApi().update(def.id(), b -> b);
-                }
-            }
+            BigBangHologramsManager.getInstance().savePersistent();
             sendSuccess(source, "Todos hologramas persistentes salvos.");
         }
         return 1;

@@ -323,6 +323,12 @@ public final class BigBangHologramsManager implements HologramService {
         }
     }
 
+    public synchronized void savePersistent() {
+        ensureInitialized();
+        ensureMainThread();
+        persistenceService.saveAll(registry.getAll().stream().filter(HologramDefinition::persistent).toList());
+    }
+
     @Override
     public synchronized void reload() {
         ensureInitialized();
