@@ -932,17 +932,17 @@ public final class HologramCommand {
         lineRoot.then(Commands.literal("add")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
-                .then(Commands.argument("content", StringArgumentType.greedyString())
-                    .executes(ctx -> lineAdd(ctx.getSource(),
-                        StringArgumentType.getString(ctx, "id"), 0,
-                        StringArgumentType.getString(ctx, "content"))))
                 .then(Commands.argument("page", IntegerArgumentType.integer(1))
                     .suggests(HologramCommand::suggestPageIndices)
                     .then(Commands.argument("content", StringArgumentType.greedyString())
                         .executes(ctx -> lineAdd(ctx.getSource(),
                             StringArgumentType.getString(ctx, "id"),
                             IntegerArgumentType.getInteger(ctx, "page") - 1,
-                            StringArgumentType.getString(ctx, "content")))))));
+                            StringArgumentType.getString(ctx, "content")))))
+                .then(Commands.argument("content", StringArgumentType.greedyString())
+                    .executes(ctx -> lineAdd(ctx.getSource(),
+                        StringArgumentType.getString(ctx, "id"), 0,
+                        StringArgumentType.getString(ctx, "content"))))));
         lineRoot.then(Commands.literal("insert")
             .then(Commands.argument("id", StringArgumentType.string())
                 .suggests(HologramCommand::suggestIds)
