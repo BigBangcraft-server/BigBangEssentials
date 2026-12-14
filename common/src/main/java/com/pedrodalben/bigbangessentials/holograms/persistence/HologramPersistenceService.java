@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit;
 public final class HologramPersistenceService {
     private static final Logger LOGGER = LoggerFactory.getLogger(HologramPersistenceService.class);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final int CURRENT_SCHEMA_VERSION = 1;
+    private static final int CURRENT_SCHEMA_VERSION = 2;
     private static final String INDEX_FILE_NAME = "index.json";
     private static final String HOLOGRAMS_SUBDIR = "holograms/";
     private static final long DEBOUNCE_INTERVAL_MS = 500;
@@ -455,17 +455,7 @@ public final class HologramPersistenceService {
             }
         }
 
-        JsonArray pagesArray = json.getAsJsonArray("pages");
-        List<HologramPage> pages = new ArrayList<>();
-        for (int i = 0; i < pagesArray.size(); i++) {
-            JsonArray linesArray = pagesArray.get(i).getAsJsonArray();
-            List<String> lines = new ArrayList<>();
-            for (int j = 0; j < linesArray.size(); j++) {
-                lines.add(linesArray.get(j).getAsString());
-            }
-            pages.add(HologramPage.ofLines(lines));
-        }
-        builder.pages(pages);
+        builder.pages(PageCodec.read(json.getAsJsonArray("pages")));
         return builder.build();
     }
 
@@ -495,7 +485,7 @@ public final class HologramPersistenceService {
         json.addProperty("hideInSpectator", definition.hideInSpectator());
         json.addProperty("requiredPermission", definition.requiredPermission());
         json.addProperty("pageSwitchIntervalTicks", definition.pageSwitchIntervalTicks());
-        json.addProperty("schemaVersion", definition.schemaVersion());
+        json.addProperty("schemaVersion", Math.max(CURRENT_SCHEMA_VERSION, definition.schemaVersion()));
         json.addProperty("createdAt", definition.createdAt());
         json.addProperty("updatedAt", definition.updatedAt());
         json.addProperty("enabled", definition.enabled());
@@ -515,16 +505,7 @@ public final class HologramPersistenceService {
         definition.metadata().forEach(metadata::addProperty);
         json.add("metadata", metadata);
 
-        JsonArray pagesArray = new JsonArray();
-        for (HologramPage page : definition.pages()) {
-            JsonArray linesArray = new JsonArray();
-            for (var line : page.lines()) {
-                linesArray.add(line.persistentValue());
-            }
-            pagesArray.add(linesArray);
-        }
-        json.add("pages", pagesArray);
-
+        json.add("pages", PageCodec.write(definition.pages()));
         return json;
     }
 }
