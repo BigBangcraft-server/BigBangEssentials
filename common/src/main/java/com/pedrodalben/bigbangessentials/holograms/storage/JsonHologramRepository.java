@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.holograms.storage;
 
 import com.google.gson.Gson;
+import com.pedrodalben.bigbangessentials.holograms.persistence.PageCodec;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -114,17 +115,7 @@ public final class JsonHologramRepository implements HologramRepository {
             }
         }
 
-        JsonArray pagesArray = json.getAsJsonArray("pages");
-        List<HologramPage> pages = new ArrayList<>();
-        for (int i = 0; i < pagesArray.size(); i++) {
-            JsonArray linesArray = pagesArray.get(i).getAsJsonArray();
-            List<String> lines = new ArrayList<>();
-            for (int j = 0; j < linesArray.size(); j++) {
-                lines.add(linesArray.get(j).getAsString());
-            }
-            pages.add(HologramPage.ofLines(lines));
-        }
-        builder.pages(pages);
+        builder.pages(PageCodec.read(json.getAsJsonArray("pages")));
         return builder.build();
     }
 
@@ -159,15 +150,7 @@ public final class JsonHologramRepository implements HologramRepository {
         definition.metadata().forEach(metadata::addProperty);
         json.add("metadata", metadata);
 
-        JsonArray pagesArray = new JsonArray();
-        for (var page : definition.pages()) {
-            JsonArray linesArray = new JsonArray();
-            for (var line : page.lines()) {
-                linesArray.add(line.persistentValue());
-            }
-            pagesArray.add(linesArray);
-        }
-        json.add("pages", pagesArray);
+        json.add("pages", PageCodec.write(definition.pages()));
         return json;
     }
 }
