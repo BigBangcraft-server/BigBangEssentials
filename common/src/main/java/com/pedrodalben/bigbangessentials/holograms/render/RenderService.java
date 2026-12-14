@@ -97,12 +97,13 @@ public final class RenderService {
         }
         for (int i = 0; i < next.size(); i++) {
             var snapshot = next.get(i);
+            if (session != null && snapshot.hit() != null) session.targets().put(snapshot.entityId(), snapshot.hit());
             if (i >= old.size() || !sameEntity(old.get(i), snapshot)) {
                 renderer().show(player, snapshot);
                 metrics.incrementSpawnPackets();
                 if (session != null) session.entityIdToHologram().put(snapshot.entityId(), id);
             } else if (!snapshot.equals(old.get(i))) {
-                renderer().update(player, snapshot);
+                renderer().update(player, old.get(i), snapshot);
                 metrics.incrementUpdatePackets();
                 metrics.incrementFingerprintCacheMisses();
             } else {
@@ -119,7 +120,7 @@ public final class RenderService {
     }
 
     private static boolean sameEntity(RenderSnapshot a, RenderSnapshot b) {
-        return a.entityType() == b.entityType() && a.location().equals(b.location())
+        return a.entityId() == b.entityId() && a.entityType() == b.entityType() && a.location().equals(b.location())
             && a.offsetX() == b.offsetX() && a.offsetY() == b.offsetY() && a.offsetZ() == b.offsetZ();
     }
 
@@ -139,6 +140,21 @@ public final class RenderService {
         return node.isBlank() || player.hasPermissions(2) || PermissionAPI.hasPermission(player.getUUID(), node);
     }
 
+    public static boolean visibleLine(ServerPlayer player, HologramLine line) {
+        String condition = line.extras().condition();
+        if (!permitted(player, line.requiredPermission())) return false;
+        if (condition.isBlank()) return true;
+        if (condition.startsWith("score:")) {
+            String[] parts = condition.split(":");
+            if (parts.length != 3) return false;
+            try {
+                return com.pedrodalben.bigbangessentials.holograms.service.Scores.meets(player,parts[1],Integer.parseInt(parts[2]));
+            } catch (NumberFormatException ex) { return false; }
+        }
+        if (condition.startsWith("!")) return !permitted(player, condition.substring(1));
+        return permitted(player, condition);
+    }
+
     public int allowedPage(HologramDefinition def, ServerPlayer player, int start, int direction) {
         int size = def.pages().size();
         for (int i = 0; i < size; i++) {
@@ -146,7 +162,7 @@ public final class RenderService {
             var page = def.pages().get(index);
             if (!permitted(player, page.requiredPermission())) continue;
             for (var line : page.lines()) {
-                if (permitted(player, line.requiredPermission())) return index;
+                if (visibleLine(player, line)) return index;
             }
         }
         return -1;
@@ -157,13 +173,19 @@ public final class RenderService {
         if (pageIndex < 0) return List.of();
         var def = hologram.definition();
         var page = def.pages().get(pageIndex);
-        if (!page.needsLayout() && page.flags().isEmpty()) {
+        var lines = page.lines();
+        if (pageIndex == 0 && !hologram.extraLines().isEmpty()) {
+            lines = new ArrayList<>(lines);
+            lines.addAll(hologram.extraLines());
+        }
+        if (lines == page.lines() && !page.needsLayout() && page.flags().isEmpty()) {
             return List.of(buildSnapshot(hologram, player, tick, pageIndex));
         }
         List<RenderSnapshot> result = new ArrayList<>();
         double height = 0;
-        for (var line : page.lines()) {
-            if (!permitted(player, line.requiredPermission())) continue;
+        for (int lineIndex = 0; lineIndex < lines.size(); lineIndex++) {
+            var line = lines.get(lineIndex);
+            if (!visibleLine(player, line)) continue;
             int index = result.size();
             int entityId = index == 0 ? hologram.entityId()
                 : index < old.size() ? old.get(index).entityId() : registry.allocateEntityId();
@@ -192,17 +214,29 @@ public final class RenderService {
                 }
             }
             // Object displays are centered on the slot. Text displays start at its baseline.
-            double slot = line.height() * def.scale();
+            double slot = line.height() * def.scale() * hologram.style(tick,false).y();
             double offsetY = def.offsetY() + line.offsetY() - height;
             if (object) offsetY -= slot / 2;
-            else if (!result.isEmpty()) offsetY -= 0.25 * scale;
+            else if (!result.isEmpty()) offsetY -= 0.25 * scale * hologram.style(tick,false).y();
             double center = line.contentType() == HologramContentType.BLOCK ? scale / 2.0 : 0;
             byte style = textFlags(def);
             if (flags.contains(HologramFlag.DISABLE_SHADOW)) style &= ~TEXT_FLAG_SHADOW;
             result.add(new RenderSnapshot(entityId, uuid, def.location(), def.offsetX() + line.offsetX() - center,
                 offsetY - center, def.offsetZ() + line.offsetZ() - center,
                 text, def.lineWidth(), def.textOpacity(), def.backgroundColor(), style, def.viewDistance(),
-                facing, scale, object ? line : null));
+                facing, scale, object ? line : null, hologram.style(tick,object && !fixed && !flags.contains(HologramFlag.DISABLE_ANIMATIONS)), null));
+            if (lineIndex < page.lines().size() && !flags.contains(HologramFlag.DISABLE_ACTIONS)
+                && (!page.actions().isEmpty() || !line.extras().actions().isEmpty())) {
+                var display = result.get(index);
+                var target = HitTarget.forLine(display, pageIndex, lineIndex, line);
+                int slotId = result.size();
+                var previous = slotId < old.size() ? old.get(slotId) : null;
+                boolean reuse = previous != null && target.equals(previous.hit());
+                result.add(new RenderSnapshot(reuse ? previous.entityId() : registry.allocateEntityId(),
+                    reuse ? previous.entityUuid() : UUID.randomUUID(), def.location(), def.offsetX()+line.offsetX(),
+                    object ? offsetY-target.height()/2 : offsetY, def.offsetZ()+line.offsetZ(), Component.empty(),
+                    0, (byte)0, 0, (byte)0, def.viewDistance(), facing, 1, null, DisplayStyle.DEFAULT, target));
+            }
             height += slot;
         }
         return result;
@@ -261,7 +295,7 @@ public final class RenderService {
             textFlags(def),
             def.viewDistance(),
             def.billboard(),
-            def.scale(), null
+            def.scale(), null, hologram.style(animationTick,false), null
         );
     }
 

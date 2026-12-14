@@ -74,6 +74,7 @@ public final class BigBangHologramsManager implements HologramService {
         this.persistenceService = persistenceService;
 
         registerPlaceholderResolver(new PlayerPlaceholderResolver());
+        registerPlaceholderResolver(live);
         BuiltInPlaceholders.registerAll(placeholderEngine);
     }
 
@@ -113,6 +114,7 @@ public final class BigBangHologramsManager implements HologramService {
             tickCounter++;
             syncViewers();
             processScheduledUpdates();
+            live.tick(tickCounter, config.maxLinesPerHologram(), config.maxCharactersPerLine(), h -> refreshViewers(h,false));
         } finally {
             if (sample != null) sample.end();
         }
@@ -280,6 +282,7 @@ public final class BigBangHologramsManager implements HologramService {
     }
 
     private boolean removeDefinition(String normalized, boolean deleteFile) {
+        live.remove(normalized);
         HologramRegistry.ManagedHologram removed = registry.remove(normalized);
         if (removed == null) {
             return false;
@@ -348,6 +351,20 @@ public final class BigBangHologramsManager implements HologramService {
         }
     }
 
+    public synchronized void replaceAdministrative(List<HologramDefinition> defs, List<String> removed) throws java.io.IOException {
+        ensureInitialized();
+        ensureMainThread();
+        if (!config.persistenceEnabled()) throw new IllegalStateException("Persistência desativada");
+        persistenceService.restoreBatch(defs,removed);
+        Set<String> changed = new HashSet<>();
+        for (var def : defs) {
+            upsert(def, false);
+            changed.add(def.id());
+        }
+        for (String id : removed) removeDefinition(id,false);
+        for (ServerPlayer player : onlinePlayers()) syncViewer(player, changed);
+    }
+
     public synchronized void savePersistent() {
         ensureInitialized();
         ensureMainThread();
@@ -397,6 +414,7 @@ public final class BigBangHologramsManager implements HologramService {
         }
         renderService.clear();
         viewerService.clear();
+        live.clear();
         registry.clear();
         scheduledUpdates.clear();
         initialized = false;
@@ -461,9 +479,21 @@ public final class BigBangHologramsManager implements HologramService {
         boolean isNew = previous == null;
         if (previous != null) cancelUpdate(previous);
         HologramRegistry.ManagedHologram hologram = registry.add(sanitized, placeholderSummary.hasPlaceholders(), placeholderSummary.playerScoped());
+        if (previous != null && java.util.Objects.equals(previous.definition().metadata().get("source.file"),sanitized.metadata().get("source.file"))
+            && java.util.Objects.equals(previous.definition().metadata().get("source.ranking"),sanitized.metadata().get("source.ranking"))) {
+            int limit = config.maxLinesPerHologram() - sanitized.pages().get(0).lines().size();
+            hologram.extraLines = previous.extraLines.stream().limit(limit).toList();
+        }
+        live.register(hologram);
+        hologram.clock = sanitized.pages().stream().flatMap(p -> p.lines().stream())
+            .anyMatch(l -> l.text() != null && (l.text().contains("{countdown}") || l.text().contains("{event:")));
         if (!sanitized.flags().contains(HologramFlag.DISABLE_ANIMATIONS)) {
             hologram.animated = sanitized.pages().stream().flatMap(page -> page.lines().stream())
                 .anyMatch(line -> animationEngine.hasAnimation(line.text()));
+            hologram.objectAnimation = sanitized.metadata().containsKey("visual.animation")
+                && !sanitized.metadata().get("visual.animation").startsWith("off")
+                && sanitized.pages().stream().flatMap(page -> page.lines().stream())
+                    .anyMatch(line -> line.contentType() != HologramContentType.TEXT);
         }
         scheduleIfDynamic(hologram);
         if (persist && sanitized.persistent()) {
@@ -498,6 +528,17 @@ public final class BigBangHologramsManager implements HologramService {
             && a.visibilityPolicy() == b.visibilityPolicy() && a.displayDistance() == b.displayDistance()
             && a.viewDistance() == b.viewDistance() && a.hideInSpectator() == b.hideInSpectator()
             && a.requiredPermission().equals(b.requiredPermission()) && a.flags().equals(b.flags());
+    }
+
+    private final LiveContent live = new LiveContent(this);
+
+    void follow(HologramRegistry.ManagedHologram old, HologramLocation location, boolean absent) {
+        var def = old.definition();
+        if (registry.get(def.id()) != old) return;
+        upsert(def.toBuilder().location(location).build(), false);
+        var current = registry.get(def.id());
+        current.npcUnavailable = absent;
+        reconcileVisibility(current, old);
     }
 
     private void reconcileVisibility(HologramRegistry.ManagedHologram hologram, HologramRegistry.ManagedHologram previous) {
@@ -537,10 +578,10 @@ public final class BigBangHologramsManager implements HologramService {
         if (hologram.nextContentTick == Long.MAX_VALUE || hologram.nextContentTick <= tickCounter) {
             boolean dynamic = def.updatePolicy() == HologramUpdatePolicy.DYNAMIC
                 || hologram.hasAnyPlaceholders() && !def.flags().contains(HologramFlag.DISABLE_PLACEHOLDERS)
-                || hologram.animated;
+                || hologram.animated || hologram.objectAnimation;
             if (dynamic && !def.flags().contains(HologramFlag.STATIC_CONTENT)) {
-                hologram.nextContentTick = tickCounter + Math.max(1,
-                    Math.max(config.dynamicUpdateMinIntervalTicks(), def.refreshIntervalTicks()));
+                hologram.nextContentTick = tickCounter + (hologram.objectAnimation ? 2 : hologram.clock ? 20 : Math.max(1,
+                    Math.max(config.dynamicUpdateMinIntervalTicks(), def.refreshIntervalTicks())));
             }
         }
         long next = Math.min(hologram.nextPageTick, hologram.nextContentTick);
@@ -634,7 +675,7 @@ public final class BigBangHologramsManager implements HologramService {
                                    HologramRegistry.ManagedHologram hologram, double distance) {
         HologramDefinition def = hologram.definition();
 
-        if (!config.enabled() || !def.enabled()) {
+        if (hologram.npcUnavailable || !config.enabled() || !def.enabled()) {
             return false;
         }
         if (session.forcedHidden().contains(def.id())) {
@@ -696,17 +737,40 @@ public final class BigBangHologramsManager implements HologramService {
         }
     }
 
-    private HologramDefinition sanitize(HologramDefinition definition) {
+    private static void validateActions(List<HologramAction> actions) {
+        for (var action : actions) {
+            if (action == null || action.type() == null || action.trigger() == null || action.payload() == null)
+                throw new IllegalArgumentException("Ação inválida");
+        }
+    }
+
+    public synchronized HologramDefinition sanitize(HologramDefinition definition) {
+        var loc = definition.location();
+        if (!Double.isFinite(loc.x()) || !Double.isFinite(loc.y()) || !Double.isFinite(loc.z())
+            || !Double.isFinite(definition.offsetX()) || !Double.isFinite(definition.offsetY())
+            || !Double.isFinite(definition.offsetZ()) || !Float.isFinite(definition.scale()))
+            throw new IllegalArgumentException("Coordenadas ou escala inválidas");
+        var meta = definition.metadata();
+        if (meta.containsKey("source.npc"))
+            com.pedrodalben.bigbangessentials.npcs.api.NpcDefinition.normalizeId(meta.get("source.npc"));
+        if (meta.containsKey("source.ranking") && !meta.get("source.ranking").matches("[a-z0-9_-]+|(?:score|jobs):[a-zA-Z0-9_.-]+"))
+            throw new IllegalArgumentException("Ranking inválido");
+        com.pedrodalben.bigbangessentials.holograms.render.DisplayStyle.of(definition, 0, true);
         List<HologramPage> sanitizedPages = new ArrayList<>();
         for (HologramPage page : definition.pages()) {
             if (page.lines().size() > config.maxLinesPerHologram()) {
                 throw new IllegalArgumentException("Hologram exceeds max lines: " + definition.id());
             }
             for (HologramLine line : page.lines()) {
+                if (!Double.isFinite(line.offsetX()) || !Double.isFinite(line.offsetY()) || !Double.isFinite(line.offsetZ())
+                    || !Double.isFinite(line.height()) || !Float.isFinite(line.scale()) || line.extras().itemData().length() > 65536)
+                    throw new IllegalArgumentException("Linha inválida");
                 if (!line.isComponent() && line.text() != null && line.text().length() > config.maxCharactersPerLine()) {
                     throw new IllegalArgumentException("Hologram line exceeds max characters: " + definition.id());
                 }
             }
+            validateActions(page.actions());
+            for (var line : page.lines()) validateActions(line.extras().actions());
             sanitizedPages.add(page);
         }
 
