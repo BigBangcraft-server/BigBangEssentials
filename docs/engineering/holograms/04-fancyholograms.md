@@ -34,3 +34,9 @@ O teste local registra 5.000 definições dinâmicas sem público e avança 1.50
 `./gradlew :common:test --tests '*holograms*' :fabric:compileJava :neoforge:compileJava :forge:compileJava`
 
 O teste de 100 renderizações conta chamadas ao resolvedor global no mesmo tick. A contagem mede trabalho evitado nessa etapa. O ganho de MSPT depende da carga real.
+
+## Integrações e validação em jogo
+
+`LiveContent.publish("tournaments", List.of("Ana · 12", "João · 10"))` recebe até vinte linhas já ordenadas. Passe `null` para devolver a leitura ao placar. `LiveContent.event("final", deadline)` recebe um `Instant` para o marcador `{event:final}`. Os módulos devem republicar esses dados após reiniciar. `LiveContent.invalidate("sales")` sinaliza mudança sem abrir uma consulta por jogador. Com público, as consultas de saldo, vendas e profissões são agrupadas por chave com intervalo mínimo de 100 ticks e atualização periódica de 1.200 ticks.
+
+Ao testar cada plataforma, confira com dois jogadores a navegação independente, o clique com Shift, a revogação da permissão de linha e a remoção da área clicável após mudar de página. Use um item personalizado com nome e encantamentos, recarregue e compare o resultado. Mova o NPC entre dimensões, desative-o e reative-o. Compare os contadores de pacotes com e sem público antes de avaliar o ganho de desempenho.
