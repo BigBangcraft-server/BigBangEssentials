@@ -1,5 +1,8 @@
 package com.pedrodalben.bigbangessentials.pokemarket;
 
+import java.math.BigDecimal;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.pedrodalben.bigbangessentials.pokemarket.cobblemon.Cobblemon173MarketBridge;
@@ -64,6 +67,14 @@ public final class PokeMarketManager {
     public PokeMarketTradeService tradeService() { return tradeService; }
     public PokeMarketClaimService claimService() { return claimService; }
     public PokeMarketNotificationRepository notificationRepository() { return notificationRepository; }
+    /** Authoritative net proceeds from completed purchases, including amounts awaiting collection. */
+    public static CompletableFuture<BigDecimal> completedSales(UUID seller) {
+        if (!INSTANCE.isInitialized() || !DatabaseManager.getInstance().isReady()) {
+            return CompletableFuture.completedFuture(BigDecimal.ZERO);
+        }
+        return new PokeMarketPurchaseOperationRepository().completedSales(seller);
+    }
+
     public static boolean isCobblemonPresent() {
         try { Class.forName("com.cobblemon.mod.common.Cobblemon", false, PokeMarketManager.class.getClassLoader()); return true; }
         catch (ClassNotFoundException | LinkageError ignored) { return false; }
