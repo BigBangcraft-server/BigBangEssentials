@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.pokemarket;
 
 import com.pedrodalben.bigbangessentials.database.DatabaseManager;
+import com.pedrodalben.bigbangessentials.pokemarket.model.NotificationStatus;
 import com.pedrodalben.bigbangessentials.pokemarket.repository.PokeMarketNotificationRepository;
 import com.pedrodalben.bigbangessentials.util.ResourceUtil;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,14 @@ class PokeMarketNotificationRepositoryTest {
             UUID player = UUID.randomUUID();
             assertEquals(1, repository.createOnce(player, "purchase:1", "PURCHASE_COMPLETED", "title", "message", "PURCHASE", "1", null).join());
             assertEquals(1, repository.createOnce(player, "purchase:1", "PURCHASE_COMPLETED", "title", "message", "PURCHASE", "1", null).join());
-            assertEquals(1, repository.find(player, 0, 10).join().size());
+            var notices = repository.find(player, 0, 10).join();
+            assertEquals(1, notices.size());
+            var stranger = UUID.randomUUID();
+            assertEquals(0, repository.find(stranger, 0, 10).join().size());
+            assertEquals(0, repository.markRead(stranger, notices.getFirst().id()).join());
+            assertEquals(NotificationStatus.UNREAD, repository.find(player, 0, 10).join().getFirst().status());
+            assertEquals(1, repository.markRead(player, notices.getFirst().id()).join());
+            assertEquals(0, repository.markRead(player, notices.getFirst().id()).join());
         } finally {
             manager.shutdown();
         }
