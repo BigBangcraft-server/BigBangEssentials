@@ -37,6 +37,11 @@ public final class ClientOnlyTextDisplayRenderer implements HologramRenderer {
     }
 
     @Override
+    public void update(ServerPlayer player, RenderSnapshot previous, RenderSnapshot snapshot) {
+        player.connection.send(new ClientboundSetEntityDataPacket(snapshot.entityId(), TextDisplayMetadata.update(previous,snapshot)));
+    }
+
+    @Override
     public void hide(ServerPlayer player, int entityId) {
         player.connection.send(new ClientboundRemoveEntitiesPacket(new int[]{entityId}));
     }
