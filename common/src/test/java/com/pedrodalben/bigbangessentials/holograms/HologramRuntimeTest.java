@@ -269,4 +269,38 @@ class HologramRuntimeTest {
             manager.shutdown();
         }
     }
+
+    @Test
+    void onlyActionableLinesGetTargetsAndClicksRespectDistanceAndCooldown() {
+        var manager = BigBangHologramsManager.getInstance();
+        var player = viewer();
+        when(player.isAlive()).thenReturn(true);
+        var click = HologramActionTrigger.RIGHT_CLICK;
+        var action = new HologramAction(click,HologramActionType.MESSAGE,"ok");
+        var line = HologramLine.text("Click").withExtras(new HologramLine.Extras(List.of(action),"",""));
+        var page = new HologramPage(List.of(HologramLine.text("Header"),line),List.of(),0,"",Set.of());
+        try (var metadata = mockStatic(TextDisplayMetadata.class)) {
+            manager.initialize();
+            manager.createOrUpdate(definition().pages(List.of(page)).build());
+            manager.showTo(player, ID);
+            var session = manager.getViewerService().getSession(player);
+            assertEquals(3,session.entityIdToHologram().size());
+            assertEquals(1,session.targets().size());
+            int id = session.targets().keySet().iterator().next();
+            var target = session.targets().get(id);
+            assertEquals(1,target.line());
+            var handler = manager.getInteractionHandler();
+            when(player.distanceToSqr(target.x(),target.y(),target.z())).thenReturn(37d,1d);
+            assertFalse(handler.handleClick(player,id,click));
+            assertFalse(handler.handleClick(player,id,HologramActionTrigger.LEFT_CLICK));
+            assertTrue(handler.handleClick(player,id,click));
+            assertFalse(handler.handleClick(player,id,click));
+            manager.hideFrom(player,ID);
+            assertTrue(session.targets().isEmpty());
+            assertFalse(handler.handleClick(player,id,click));
+        } finally {
+            manager.onPlayerDisconnect(player);
+            manager.shutdown();
+        }
+    }
 }
