@@ -137,7 +137,7 @@ public final class RenderService {
             textFlags(def),
             def.viewDistance(),
             def.billboard(),
-            def.scale()
+            def.scale(), null
         );
     }
 

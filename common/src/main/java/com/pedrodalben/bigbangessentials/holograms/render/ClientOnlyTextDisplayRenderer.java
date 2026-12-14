@@ -23,7 +23,7 @@ public final class ClientOnlyTextDisplayRenderer implements HologramRenderer {
             snapshot.location().z() + snapshot.offsetZ(),
             0.0F,
             0.0F,
-            EntityType.TEXT_DISPLAY,
+            snapshot.entityType(),
             0,
             Vec3.ZERO,
             0.0D
