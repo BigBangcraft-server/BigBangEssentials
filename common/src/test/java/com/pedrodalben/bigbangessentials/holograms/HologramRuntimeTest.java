@@ -180,4 +180,30 @@ class HologramRuntimeTest {
         assertEquals(0.6f, restored.scale());
         assertTrue(restored.flags().contains(HologramFlag.DISABLE_SHADOW));
     }
+
+    @Test
+    void mixedPageTracksEachEntityAndRemovesObsoleteLines() {
+        var manager = BigBangHologramsManager.getInstance();
+        var player = viewer();
+        try (var metadata = mockStatic(TextDisplayMetadata.class)) {
+            manager.initialize();
+            var def = definition().lines(List.of("Title", "#ITEM:diamond", "#BLOCK:stone", "#HEAD:Alex"))
+                .page(HologramPage.ofLines(List.of("simple", "text"))).build();
+            manager.createOrUpdate(def);
+            manager.showTo(player, ID);
+            var session = manager.getViewerService().getSession(player);
+            assertEquals(4, session.entityIdToHologram().size());
+            var lines = def.pages().get(0).lines();
+            assertEquals(net.minecraft.world.item.Items.DIAMOND, ObjectDisplayContent.item(lines.get(1)).getItem());
+            assertEquals(net.minecraft.world.level.block.Blocks.STONE, ObjectDisplayContent.block(lines.get(2)).getBlock());
+            assertEquals(net.minecraft.world.item.Items.PLAYER_HEAD, ObjectDisplayContent.item(lines.get(3)).getItem());
+            manager.switchPageForPlayer(player, ID, 1);
+            assertEquals(1, session.entityIdToHologram().size());
+            manager.hideFrom(player, ID);
+            assertTrue(session.entityIdToHologram().isEmpty());
+        } finally {
+            manager.onPlayerDisconnect(player);
+            manager.shutdown();
+        }
+    }
 }
