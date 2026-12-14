@@ -13,12 +13,38 @@ public final class ObjectDisplayContent {
     private ObjectDisplayContent() {}
 
     public static BlockState block(HologramLine line) {
-        var id = ResourceLocation.tryParse(line.blockId());
-        return (id == null ? Blocks.BARRIER : BuiltInRegistries.BLOCK.getOptional(id).orElse(Blocks.BARRIER)).defaultBlockState();
+        try {
+            return parseBlock(line.blockId());
+        } catch (IllegalArgumentException e) {
+            return Blocks.BARRIER.defaultBlockState();
+        }
+    }
+
+    public static BlockState parseBlock(String input) {
+        int split = input.indexOf('[');
+        var id = ResourceLocation.tryParse(split < 0 ? input : input.substring(0,split));
+        if (id == null) throw new IllegalArgumentException("ID de bloco inválido");
+        var block = BuiltInRegistries.BLOCK.getOptional(id).orElseThrow(() -> new IllegalArgumentException("Bloco desconhecido"));
+        BlockState state = block.defaultBlockState();
+        if (split < 0) return state;
+        if (!input.endsWith("]")) throw new IllegalArgumentException("Estado de bloco inválido");
+        for (String token : input.substring(split+1,input.length()-1).split(",")) {
+            var parts = token.split("=",2);
+            var property = block.getStateDefinition().getProperty(parts[0]);
+            if (parts.length != 2 || property == null) throw new IllegalArgumentException("Propriedade inválida " + token);
+            state = apply(state, property, parts[1]);
+        }
+        return state;
+    }
+
+    private static <T extends Comparable<T>> BlockState apply(BlockState state,
+            net.minecraft.world.level.block.state.properties.Property<T> property, String value) {
+        return state.setValue(property, property.getValue(value).orElseThrow(() -> new IllegalArgumentException("Valor inválido " + value)));
     }
 
     public static ItemStack item(HologramLine line) {
         if (line.contentType() == HologramContentType.ITEM) {
+            if (!line.extras().itemData().isEmpty()) return StackCodec.restore(line.extras().itemData());
             var id = ResourceLocation.tryParse(line.itemId());
             return new ItemStack(id == null ? Items.BARRIER : BuiltInRegistries.ITEM.getOptional(id).orElse(Items.BARRIER));
         }
