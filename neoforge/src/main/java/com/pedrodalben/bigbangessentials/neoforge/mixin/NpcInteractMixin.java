@@ -20,6 +20,10 @@ public class NpcInteractMixin {
     private void onHandleInteract(ServerboundInteractPacket packet, CallbackInfo ci) {
         if (player == null) return;
         int entityId = ((ServerboundInteractPacketAccessor) (Object) packet).getEntityId();
+        if (com.pedrodalben.bigbangessentials.holograms.action.InteractionHandler.route(player, entityId, packet)) {
+            ci.cancel();
+            return;
+        }
         var svc = NpcManager.getInstance().getInteractionService();
         if (svc != null && svc.handleClick(player, entityId)) {
             ci.cancel();
