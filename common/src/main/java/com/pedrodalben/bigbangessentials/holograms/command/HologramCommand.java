@@ -1,5 +1,6 @@
 package com.pedrodalben.bigbangessentials.holograms.command;
 
+import com.pedrodalben.bigbangessentials.holograms.placeholder.BuiltInPlaceholders;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -1924,6 +1925,9 @@ public final class HologramCommand {
             source.sendSuccess(() -> Component.literal("§7Line width: §f" + h.lineWidth() + " §7| Scale: §f" + h.scale()), false);
         } else {
             source.sendSuccess(() -> Component.literal("§6Diagnostico global"), false);
+            source.sendSuccess(() -> Component.literal(mgr.timingSummary()), false);
+            source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT, "Servidor %.2f MSPT",
+                BuiltInPlaceholders.serverMspt(source.getServer()))), false);
             source.sendSuccess(() -> Component.literal("§7Renderer health: §f" + stats.rendererHealth().name()), false);
             source.sendSuccess(() -> Component.literal("§7Registrados: §f" + stats.registeredHolograms()), false);
             source.sendSuccess(() -> Component.literal("§7Pending updates: §f" + stats.pendingContentUpdates()), false);
