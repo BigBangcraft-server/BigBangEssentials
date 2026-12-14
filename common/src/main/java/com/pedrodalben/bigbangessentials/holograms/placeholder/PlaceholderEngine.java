@@ -25,18 +25,34 @@ public final class PlaceholderEngine {
         resolvers.add(resolver);
     }
 
+    public int version() {
+        return resolvers.size();
+    }
+
     public ResolvedContent resolve(HologramDefinition definition, int pageIndex, ServerPlayer viewer) {
-        HologramPage page = definition.pages().get(pageIndex);
+        return resolve(definition, pageIndex, viewer, true);
+    }
+
+    public ResolvedContent resolve(HologramDefinition definition, int pageIndex, ServerPlayer viewer, boolean expand) {
+        return resolveLines(definition, definition.pages().get(pageIndex).lines(), viewer, expand);
+    }
+
+    public ResolvedContent resolveLines(HologramDefinition definition, List<HologramLine> lines,
+                                        ServerPlayer viewer, boolean expand) {
         boolean playerScoped = false;
         List<Component> renderedLines = new ArrayList<>();
 
-        for (HologramLine line : page.lines()) {
+        for (HologramLine line : lines) {
             if (line.isComponent()) {
                 renderedLines.add(line.component());
                 continue;
             }
 
             String raw = line.text() == null ? "" : line.text();
+            if (!expand || raw.indexOf('{') < 0) {
+                renderedLines.add(ChatComponentUtil.parseColorCodes(raw));
+                continue;
+            }
             Matcher matcher = PLACEHOLDER_PATTERN.matcher(raw);
             StringBuffer resolved = new StringBuffer();
             while (matcher.find()) {
