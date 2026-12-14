@@ -93,6 +93,7 @@ public final class BigBangHologramsManager implements HologramService {
             for (HologramDefinition definition : persistenceService.loadAll()) {
                 upsert(definition, false);
             }
+            for (ServerPlayer player : onlinePlayers()) syncViewer(player);
         }
 
         if (config.cleanupEnabled() && config.cleanupOnServerStart()) {
@@ -130,7 +131,7 @@ public final class BigBangHologramsManager implements HologramService {
             HologramRegistry.ManagedHologram hologram = registry.get(hologramId);
             if (hologram != null) {
                 renderService.hideHologram(player, hologram.entityId());
-                interactionHandler.unregister(hologram.entityId());
+                detach(hologram, player);
                 lifecycleListeners.forEach(listener -> listener.onHidden(hologram.definition(), player));
             }
         }
@@ -142,13 +143,12 @@ public final class BigBangHologramsManager implements HologramService {
             HologramRegistry.ManagedHologram hologram = registry.get(hologramId);
             if (hologram != null) {
                 renderService.hideHologram(player, hologram.entityId());
-                interactionHandler.unregister(hologram.entityId());
+                detach(hologram, player);
                 lifecycleListeners.forEach(listener -> listener.onHidden(hologram.definition(), player));
                 HologramEventBus.get().post(new HologramHideEvent(hologram.definition(), player));
             }
         }
         viewerService.invalidate(player);
-        interactionHandler.clear();
     }
 
     public synchronized void syncPlayerNow(ServerPlayer player) {
@@ -284,11 +284,13 @@ public final class BigBangHologramsManager implements HologramService {
         if (removed == null) {
             return false;
         }
+        cancelUpdate(removed);
         for (ServerPlayer player : onlinePlayers()) {
             ViewerService.ViewerSession session = viewerService.getSession(player);
-            if (session.visibleIds().remove(normalized)) {
+            session.currentPages().remove(normalized);
+            if (session.visibleIds().contains(normalized)) {
                 renderService.hideHologram(player, removed.entityId());
-                interactionHandler.unregister(removed.entityId());
+                session.forget(normalized, removed.entityId());
                 lifecycleListeners.forEach(listener -> listener.onHidden(removed.definition(), player));
             }
             session.forcedShown().remove(normalized);
@@ -338,9 +340,10 @@ public final class BigBangHologramsManager implements HologramService {
         session.forcedShown().remove(normalized);
         session.forcedHidden().add(normalized);
         HologramRegistry.ManagedHologram hologram = registry.get(normalized);
-        if (hologram != null && session.visibleIds().remove(normalized)) {
+        if (hologram != null && session.visibleIds().contains(normalized)) {
+            session.forget(normalized, hologram.entityId());
             renderService.hideHologram(player, hologram.entityId());
-            interactionHandler.unregister(hologram.entityId());
+            detach(hologram, player);
             lifecycleListeners.forEach(listener -> listener.onHidden(hologram.definition(), player));
         }
     }
@@ -377,6 +380,7 @@ public final class BigBangHologramsManager implements HologramService {
         for (String id : toDelete) {
             removeDefinition(id, false);
         }
+        for (ServerPlayer player : onlinePlayers()) syncViewer(player, desiredPersistentIds);
         if (config.cleanupEnabled() && config.cleanupOnServerStart()) {
             legacyCleaner.cleanupLoadedLevels();
         }
@@ -391,6 +395,7 @@ public final class BigBangHologramsManager implements HologramService {
         for (ServerPlayer player : onlinePlayers()) {
             onPlayerDisconnect(player);
         }
+        renderService.clear();
         viewerService.clear();
         registry.clear();
         scheduledUpdates.clear();
@@ -450,22 +455,25 @@ public final class BigBangHologramsManager implements HologramService {
     private HologramRegistry.ManagedHologram upsert(HologramDefinition requested, boolean persist) {
         HologramDefinition sanitized = sanitize(requested);
         PlaceholderEngine.PlaceholderSummary placeholderSummary = placeholderEngine.inspect(sanitized);
-        boolean isNew = !registry.contains(sanitized.id());
+        var previous = registry.get(sanitized.id());
+        boolean isNew = previous == null;
+        if (previous != null) cancelUpdate(previous);
         HologramRegistry.ManagedHologram hologram = registry.add(sanitized, placeholderSummary.hasPlaceholders(), placeholderSummary.playerScoped());
+        if (!sanitized.flags().contains(HologramFlag.DISABLE_ANIMATIONS)) {
+            hologram.animated = sanitized.pages().stream().flatMap(page -> page.lines().stream())
+                .anyMatch(line -> animationEngine.hasAnimation(line.text()));
+        }
         scheduleIfDynamic(hologram);
         if (persist && sanitized.persistent()) {
             persistenceService.save(sanitized);
         }
-        for (ServerPlayer player : onlinePlayers()) {
-            ViewerService.ViewerSession session = viewerService.getSession(player);
-            if (session != null && session.visibleIds().contains(sanitized.id())) {
-                // Force re-render for already-visible viewers instead of skipping them
-                hologram.setGlobalCache(null);
-                hologram.viewerCache().clear();
-                session.fingerprints().remove(sanitized.id());
-                renderService.updateHologram(player, hologram, tickCounter);
+        // Loading is reconciled once after the full batch is registered.
+        if (persist) {
+            if (previous != null && !previous.restricted && !hologram.restricted && sameAudience(previous.definition(), sanitized)) {
+                refreshViewers(hologram, false);
+            } else {
+                reconcileVisibility(hologram, previous);
             }
-            syncViewer(player);
         }
         if (isNew) {
             lifecycleListeners.forEach(listener -> listener.onCreated(sanitized));
@@ -478,26 +486,64 @@ public final class BigBangHologramsManager implements HologramService {
         return hologram;
     }
 
-    private void scheduleIfDynamic(HologramRegistry.ManagedHologram hologram) {
-        if (!isDynamic(hologram)) {
-            hologram.setNextUpdateTick(Long.MAX_VALUE);
-            return;
-        }
-        long nextTick = tickCounter + Math.max(1, Math.max(config.dynamicUpdateMinIntervalTicks(), hologram.definition().refreshIntervalTicks()));
-        if (hologram.definition().pageSwitchIntervalTicks() > 0) {
-            nextTick = tickCounter + Math.max(1, hologram.definition().pageSwitchIntervalTicks());
-        }
-        hologram.setNextUpdateTick(nextTick);
-        scheduledUpdates.add(new ScheduledContentUpdate(hologram.definition().id(), nextTick));
+    private static boolean samePosition(HologramDefinition a, HologramDefinition b) {
+        return a.location().equals(b.location()) && a.offsetX() == b.offsetX()
+            && a.offsetY() == b.offsetY() && a.offsetZ() == b.offsetZ();
     }
 
-    private boolean isDynamic(HologramRegistry.ManagedHologram hologram) {
-        if (hologram.definition().flags().contains(HologramFlag.DISABLE_UPDATING)) {
-            return false;
+    private static boolean sameAudience(HologramDefinition a, HologramDefinition b) {
+        return samePosition(a, b) && a.enabled() == b.enabled()
+            && a.visibilityPolicy() == b.visibilityPolicy() && a.displayDistance() == b.displayDistance()
+            && a.viewDistance() == b.viewDistance() && a.hideInSpectator() == b.hideInSpectator()
+            && a.requiredPermission().equals(b.requiredPermission()) && a.flags().equals(b.flags());
+    }
+
+    private void reconcileVisibility(HologramRegistry.ManagedHologram hologram, HologramRegistry.ManagedHologram previous) {
+        HologramDefinition def = hologram.definition();
+        boolean moved = previous != null && !samePosition(previous.definition(), def);
+        for (ServerPlayer player : onlinePlayers()) {
+            ViewerService.ViewerSession session = viewerService.getSession(player);
+            boolean visible = session.visibleIds().contains(def.id());
+            if (!visible && !shouldRenderTo(player, session, hologram, distanceSq(hologram, player))) continue;
+            syncViewer(player);
+            if (visible && session.visibleIds().contains(def.id())) {
+                // Metadata packets cannot move a virtual entity.
+                if (moved) renderService.respawn(player, hologram, tickCounter);
+                else renderService.updateHologram(player, hologram, tickCounter);
+            }
         }
-        return hologram.definition().updatePolicy() == HologramUpdatePolicy.DYNAMIC
-            || hologram.definition().pageSwitchIntervalTicks() > 0
-            || hologram.hasAnyPlaceholders();
+    }
+
+    private void cancelUpdate(HologramRegistry.ManagedHologram hologram) {
+        scheduledUpdates.remove(new ScheduledContentUpdate(hologram.definition().id(), hologram.nextUpdateTick()));
+    }
+
+    private void detach(HologramRegistry.ManagedHologram hologram, ServerPlayer player) {
+        if (hologram.viewers.remove(player.getUUID()) && hologram.viewers.isEmpty()) {
+            cancelUpdate(hologram);
+            hologram.setNextUpdateTick(Long.MAX_VALUE);
+            hologram.nextContentTick = Long.MAX_VALUE;
+            hologram.setGlobalCache(null);
+        }
+    }
+
+    private void scheduleIfDynamic(HologramRegistry.ManagedHologram hologram) {
+        HologramDefinition def = hologram.definition();
+        if (!def.enabled() || def.flags().contains(HologramFlag.DISABLE_UPDATING)) return;
+        hologram.advancePages(tickCounter);
+        if (hologram.viewers.isEmpty()) return;
+        if (hologram.nextContentTick == Long.MAX_VALUE || hologram.nextContentTick <= tickCounter) {
+            boolean dynamic = def.updatePolicy() == HologramUpdatePolicy.DYNAMIC
+                || hologram.hasAnyPlaceholders() && !def.flags().contains(HologramFlag.DISABLE_PLACEHOLDERS)
+                || hologram.animated;
+            if (dynamic && !def.flags().contains(HologramFlag.STATIC_CONTENT)) {
+                hologram.nextContentTick = tickCounter + Math.max(1,
+                    Math.max(config.dynamicUpdateMinIntervalTicks(), def.refreshIntervalTicks()));
+            }
+        }
+        long next = Math.min(hologram.nextPageTick, hologram.nextContentTick);
+        hologram.setNextUpdateTick(next);
+        if (next != Long.MAX_VALUE) scheduledUpdates.add(new ScheduledContentUpdate(def.id(), next));
     }
 
     private void syncViewers() {
@@ -518,81 +564,79 @@ public final class BigBangHologramsManager implements HologramService {
     }
 
     private void syncViewer(ServerPlayer player) {
+        syncViewer(player, Set.of());
+    }
+
+    private void syncViewer(ServerPlayer player, Set<String> changed) {
         ViewerService.ViewerSession session = viewerService.getSession(player);
         int displayRadius = config.maxViewDistance();
 
-        Set<String> candidates = registry.queryNearby(
-            player.serverLevel().dimension().location(),
-            player.getX(),
-            player.getZ(),
-            displayRadius
-        );
-
-        for (HologramRegistry.ManagedHologram hologram : registry.getAllManaged()) {
-            if (hologram.definition().visibilityPolicy() == HologramVisibilityPolicy.GLOBAL
-                && hologram.definition().location().dimension().equals(player.serverLevel().dimension())) {
-                candidates.add(hologram.definition().id());
-            }
-        }
-
-        List<String> sorted = new ArrayList<>(candidates);
-        sorted.sort(Comparator.comparingDouble(id -> {
-            HologramRegistry.ManagedHologram h = registry.get(id);
-            return h == null ? Double.MAX_VALUE : distanceSq(h, player);
-        }));
-
-        Set<String> shouldSee = new LinkedHashSet<>();
-        for (String id : sorted) {
-            HologramRegistry.ManagedHologram hologram = registry.get(id);
-            if (hologram != null && shouldRenderTo(player, session, hologram)) {
+        Set<String> candidates = registry.candidates(player.serverLevel().dimension().location(),
+            player.getX(), player.getZ(), displayRadius);
+        int limit = Math.max(1, config.maxHologramsPerPlayer());
+        PriorityQueue<Candidate> nearest = new PriorityQueue<>(Candidate.ORDER.reversed());
+        Set<String> shouldSee = new HashSet<>();
+        candidates.addAll(session.forcedShown());
+        for (String id : candidates) {
+            var hologram = registry.byCanonicalId(id);
+            if (hologram == null) continue;
+            double distance = distanceSq(hologram, player);
+            if (!shouldRenderTo(player, session, hologram, distance)) continue;
+            if (session.forcedShown().contains(id)) {
                 shouldSee.add(id);
-                if (shouldSee.size() >= config.maxHologramsPerPlayer()) {
-                    break;
-                }
+                continue;
+            }
+            Candidate candidate = new Candidate(id, distance);
+            if (nearest.size() < limit) {
+                nearest.add(candidate);
+            } else if (Candidate.ORDER.compare(candidate, nearest.peek()) < 0) {
+                nearest.poll();
+                nearest.add(candidate);
             }
         }
-
-        for (String forced : session.forcedShown()) {
-            HologramRegistry.ManagedHologram hologram = registry.get(forced);
-            if (hologram != null && !session.forcedHidden().contains(forced)) {
-                shouldSee.add(forced);
-            }
-        }
+        for (Candidate candidate : nearest) shouldSee.add(candidate.id());
 
         for (String id : new ArrayList<>(session.visibleIds())) {
             if (!shouldSee.contains(id)) {
                 HologramRegistry.ManagedHologram hologram = registry.get(id);
                 if (hologram != null) {
                     renderService.hideHologram(player, hologram.entityId());
-                    interactionHandler.unregister(hologram.entityId());
+                    detach(hologram, player);
+                    session.forget(id, hologram.entityId());
                     lifecycleListeners.forEach(listener -> listener.onHidden(hologram.definition(), player));
                 }
-                session.visibleIds().remove(id);
             }
         }
 
         for (String id : shouldSee) {
             HologramRegistry.ManagedHologram hologram = registry.get(id);
-            if (hologram == null || session.visibleIds().contains(id)) {
+            if (hologram == null) continue;
+            if (session.visibleIds().contains(id)) {
+                if (changed.contains(id) || hologram.restricted) {
+                    renderService.updateHologram(player, hologram, tickCounter);
+                }
                 continue;
             }
-            renderService.showHologram(player, hologram);
-            interactionHandler.register(hologram.entityId(), hologram.definition().id(), hologram.activePage());
-            session.visibleIds().add(id);
+            viewerService.addVisible(player, id, hologram.entityId());
+            hologram.viewers.add(player.getUUID());
+            if (hologram.viewers.size() == 1) scheduleIfDynamic(hologram);
+            renderService.showHologram(player, hologram, tickCounter);
         }
     }
 
-    private boolean shouldRenderTo(ServerPlayer player, ViewerService.ViewerSession session, HologramRegistry.ManagedHologram hologram) {
+    private record Candidate(String id, double distance) {
+        static final Comparator<Candidate> ORDER = Comparator.comparingDouble(Candidate::distance).thenComparing(Candidate::id);
+    }
+
+    private boolean shouldRenderTo(ServerPlayer player, ViewerService.ViewerSession session,
+                                   HologramRegistry.ManagedHologram hologram, double distance) {
         HologramDefinition def = hologram.definition();
 
-        if (!def.enabled()) {
+        if (!config.enabled() || !def.enabled()) {
             return false;
         }
         if (session.forcedHidden().contains(def.id())) {
             return false;
-        }
-        if (def.flags().contains(HologramFlag.MANUAL_VISIBILITY)) {
-            return session.forcedShown().contains(def.id());
         }
         if (!player.serverLevel().dimension().equals(def.location().dimension())) {
             return false;
@@ -600,15 +644,16 @@ public final class BigBangHologramsManager implements HologramService {
         if ((def.hideInSpectator() || def.flags().contains(HologramFlag.IGNORE_SPECTATORS)) && player.isSpectator()) {
             return false;
         }
-        if (!def.requiredPermission().isBlank() && !player.hasPermissions(2) && !com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.hasPermission(player.getUUID(), def.requiredPermission())) {
-            return false;
+        if (hologram.restricted && renderService.effectivePage(hologram, player) < 0) return false;
+        if (!session.forcedShown().contains(def.id())) {
+            if (def.flags().contains(HologramFlag.MANUAL_VISIBILITY)
+                || def.visibilityPolicy() == HologramVisibilityPolicy.MANUAL) return false;
+            int radius = def.displayDistance() > 0 ? def.displayDistance() : def.viewDistance();
+            if (def.visibilityPolicy() == HologramVisibilityPolicy.NEARBY_PLAYERS
+                && distance > (double) radius * radius) return false;
         }
-        int displayDistance = def.displayDistance() > 0 ? def.displayDistance() : def.viewDistance();
-        return switch (def.visibilityPolicy()) {
-            case GLOBAL -> true;
-            case MANUAL -> session.forcedShown().contains(def.id());
-            case NEARBY_PLAYERS -> distanceSq(hologram, player) <= (double) displayDistance * displayDistance;
-        };
+        return def.requiredPermission().isBlank() || player.hasPermissions(2)
+            || com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.hasPermission(player.getUUID(), def.requiredPermission());
     }
 
     private void processScheduledUpdates() {
@@ -624,40 +669,28 @@ public final class BigBangHologramsManager implements HologramService {
             if (hologram == null || hologram.nextUpdateTick() != scheduled.tick()) {
                 continue;
             }
-            if (hologram.definition().flags().contains(HologramFlag.DISABLE_UPDATING)) {
-                scheduleIfDynamic(hologram);
-                continue;
-            }
-
             long started = System.nanoTime();
-
-            if (hologram.definition().pageSwitchIntervalTicks() > 0 && hologram.definition().pages().size() > 1) {
-                hologram.setActivePage((hologram.activePage() + 1) % hologram.definition().pages().size());
-                hologram.setGlobalCache(null);
-                hologram.viewerCache().clear();
-            } else if (hologram.hasAnyPlaceholders()) {
-                hologram.setGlobalCache(null);
-                hologram.viewerCache().clear();
-            }
-
-            int updateDistance = hologram.definition().updateDistance() > 0
-                ? hologram.definition().updateDistance()
-                : hologram.definition().displayDistance() > 0 ? hologram.definition().displayDistance() : config.maxViewDistance();
-
-            for (ServerPlayer player : onlinePlayers()) {
-                ViewerService.ViewerSession session = viewerService.getSession(player);
-                if (session == null || !session.visibleIds().contains(hologram.definition().id())) {
-                    continue;
-                }
-                if (distanceSq(hologram, player) > (double) updateDistance * updateDistance) {
-                    continue;
-                }
-                renderService.updateHologram(player, hologram, tickCounter);
-            }
-
-            processed++;
-            metrics.addUpdateNanos(System.nanoTime() - started);
             scheduleIfDynamic(hologram);
+            processed++;
+            if (!hologram.viewers.isEmpty()) {
+                refreshViewers(hologram, true);
+                metrics.addUpdateNanos(System.nanoTime() - started);
+            }
+        }
+    }
+
+    private void refreshViewers(HologramRegistry.ManagedHologram hologram, boolean scheduled) {
+        MinecraftServer server = Platform.getCurrentServer();
+        if (server == null || hologram.viewers.isEmpty()) return;
+        HologramDefinition def = hologram.definition();
+        int radius = def.updateDistance() > 0 ? def.updateDistance() : def.displayDistance();
+        for (UUID uuid : List.copyOf(hologram.viewers)) {
+            ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+            if (player == null || !viewerService.isVisible(player, def.id())) continue;
+            double distance = distanceSq(hologram, player);
+            if (scheduled && distance > (double) radius * radius) continue;
+            if (!shouldRenderTo(player, viewerService.getSession(player), hologram, distance)) continue;
+            renderService.updateHologram(player, hologram, tickCounter);
         }
     }
 

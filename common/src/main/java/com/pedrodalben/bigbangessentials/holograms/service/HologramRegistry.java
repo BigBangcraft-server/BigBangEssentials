@@ -11,7 +11,6 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class HologramRegistry {
@@ -130,7 +129,6 @@ public final class HologramRegistry {
         private int activePage;
         private long nextUpdateTick = Long.MAX_VALUE;
         private ComponentCache globalCache;
-        private final Map<UUID, ComponentCache> viewerCache = new ConcurrentHashMap<>();
 
         public ManagedHologram(int entityId, UUID entityUuid, HologramDefinition definition,
                                boolean hasAnyPlaceholders, boolean playerScopedPlaceholders) {
@@ -210,8 +208,5 @@ public final class HologramRegistry {
             this.globalCache = globalCache;
         }
 
-        public Map<UUID, ComponentCache> viewerCache() {
-            return viewerCache;
-        }
     }
 }
