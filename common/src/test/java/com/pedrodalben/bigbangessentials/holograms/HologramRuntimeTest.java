@@ -87,4 +87,15 @@ class HologramRuntimeTest {
         assertEquals("1", render.buildSnapshot(hologram, null, 1).text().getString());
         assertEquals("2", render.buildSnapshot(hologram, null, 1).text().getString());
     }
+
+    @Test
+    void independentCooldownsAreReleasedOnHide() {
+        var a = new ViewerService.ViewerSession(UUID.randomUUID());
+        var b = new ViewerService.ViewerSession(UUID.randomUUID());
+        assertTrue(a.acceptClick(7, 1, 10));
+        assertTrue(b.acceptClick(7, 1, 10));
+        a.forget(ID, 7);
+        assertTrue(a.acceptClick(7, 2, 10));
+        assertFalse(b.acceptClick(7, 2, 10));
+    }
 }
