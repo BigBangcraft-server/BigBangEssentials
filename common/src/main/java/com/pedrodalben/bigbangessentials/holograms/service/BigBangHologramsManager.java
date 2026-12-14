@@ -9,6 +9,7 @@ import com.pedrodalben.bigbangessentials.holograms.config.HologramConfig;
 import com.pedrodalben.bigbangessentials.holograms.config.HologramConfigStore;
 import com.pedrodalben.bigbangessentials.holograms.event.*;
 import com.pedrodalben.bigbangessentials.holograms.metrics.MetricsService;
+import com.pedrodalben.bigbangessentials.holograms.metrics.TickProfiler;
 import com.pedrodalben.bigbangessentials.holograms.migration.LegacyCrateHologramCleaner;
 import com.pedrodalben.bigbangessentials.holograms.persistence.HologramPersistenceService;
 import com.pedrodalben.bigbangessentials.holograms.placeholder.BuiltInPlaceholders;
@@ -45,6 +46,7 @@ public final class BigBangHologramsManager implements HologramService {
     private final PriorityQueue<ScheduledContentUpdate> scheduledUpdates;
 
     private HologramConfig config = HologramConfig.defaults();
+    private TickProfiler profiler;
     private long tickCounter;
     private int viewerRoundRobinIndex;
     private boolean initialized;
@@ -79,6 +81,7 @@ public final class BigBangHologramsManager implements HologramService {
             return;
         }
         this.config = configStore.load();
+        profiler = config.debugMetrics() ? new TickProfiler() : null;
         this.initialized = true;
 
         if (config.persistenceEnabled()) {
@@ -98,9 +101,19 @@ public final class BigBangHologramsManager implements HologramService {
         if (!initialized || !config.enabled()) {
             return;
         }
-        tickCounter++;
-        syncViewers();
-        processScheduledUpdates();
+        TickProfiler sample = profiler;
+        if (sample != null) sample.begin();
+        try {
+            tickCounter++;
+            syncViewers();
+            processScheduledUpdates();
+        } finally {
+            if (sample != null) sample.end();
+        }
+    }
+
+    public synchronized String timingSummary() {
+        return profiler == null ? "Ative performance.debugMetrics em holograms.json para medir os ticks" : profiler.summary();
     }
 
     public synchronized void onPlayerDisconnect(ServerPlayer player) {
@@ -311,6 +324,7 @@ public final class BigBangHologramsManager implements HologramService {
         ensureInitialized();
         ensureMainThread();
         this.config = configStore.load();
+        profiler = config.debugMetrics() ? new TickProfiler() : null;
 
         if (config.persistenceEnabled()) {
             persistenceService.flush();
