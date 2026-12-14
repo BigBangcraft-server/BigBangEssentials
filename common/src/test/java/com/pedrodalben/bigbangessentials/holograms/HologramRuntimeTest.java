@@ -98,4 +98,26 @@ class HologramRuntimeTest {
         assertTrue(a.acceptClick(7, 2, 10));
         assertFalse(b.acceptClick(7, 2, 10));
     }
+
+    @Test
+    void pageActionsWrapFromDefaultWithoutDroppingOtherDisplays() {
+        var manager = BigBangHologramsManager.getInstance();
+        var player = mock(ServerPlayer.class);
+        var level = mock(net.minecraft.server.level.ServerLevel.class);
+        when(player.getUUID()).thenReturn(UUID.randomUUID());
+        when(player.level()).thenReturn(level);
+        when(level.dimension()).thenReturn(Level.OVERWORLD);
+        when(player.chunkPosition()).thenReturn(new net.minecraft.world.level.ChunkPos(0, 0));
+        try {
+            manager.initialize();
+            manager.createOrUpdate(definition().page(HologramPage.ofLines(List.of("second"))).defaultPage(1).build());
+            var session = manager.getViewerService().getSession(player);
+            session.visibleIds().add("test:other");
+            assertEquals(0, manager.switchPageForPlayer(player, ID, -1));
+            assertEquals(1, manager.switchPageForPlayer(player, ID, -2));
+            assertTrue(session.visibleIds().contains("test:other"));
+        } finally {
+            manager.shutdown();
+        }
+    }
 }
