@@ -39,6 +39,16 @@ public final class HologramPage {
         return new HologramPage(mapped);
     }
 
+    public boolean needsLayout() {
+        for (var line : lines) {
+            if (line.contentType() != HologramContentType.TEXT || line.height() != 0.28
+                || line.offsetX() != 0 || line.offsetY() != 0 || line.offsetZ() != 0
+                || line.scale() != 1 || line.facing() != null || !line.requiredPermission().isBlank()
+                || !line.flags().isEmpty()) return true;
+        }
+        return false;
+    }
+
     public List<HologramLine> lines() {
         return lines;
     }
