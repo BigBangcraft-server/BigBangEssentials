@@ -12,17 +12,26 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import com.pedrodalben.bigbangessentials.holograms.api.HologramContentType;
+import com.pedrodalben.bigbangessentials.holograms.render.ObjectDisplayContent;
+import com.pedrodalben.bigbangessentials.fabric.mixin.ItemDisplayAccessor;
+import com.pedrodalben.bigbangessentials.fabric.mixin.BlockDisplayAccessor;
 
 public final class FabricTextDisplayMetadataFactory implements VirtualTextDisplayMetadataFactory {
     @Override
     public List<SynchedEntityData.DataValue<?>> createMetadata(RenderSnapshot snapshot) {
         List<SynchedEntityData.DataValue<?>> values = new ArrayList<>();
-        values.add(dataValue(TextDisplayAccessor.getDataTextId(), snapshot.text() != null ? snapshot.text() : Component.empty()));
-        values.add(dataValue(TextDisplayAccessor.getDataLineWidthId(), snapshot.lineWidth()));
-        values.add(dataValue(TextDisplayAccessor.getDataTextOpacityId(), snapshot.textOpacity()));
-        values.add(dataValue(TextDisplayAccessor.getDataBackgroundColorId(), snapshot.backgroundColor()));
-        values.add(dataValue(TextDisplayAccessor.getDataStyleFlagsId(), snapshot.textFlags()));
+        if (snapshot.object() == null) {
+            values.add(dataValue(TextDisplayAccessor.getDataTextId(), snapshot.text() != null ? snapshot.text() : Component.empty()));
+            values.add(dataValue(TextDisplayAccessor.getDataLineWidthId(), snapshot.lineWidth()));
+            values.add(dataValue(TextDisplayAccessor.getDataTextOpacityId(), snapshot.textOpacity()));
+            values.add(dataValue(TextDisplayAccessor.getDataBackgroundColorId(), snapshot.backgroundColor()));
+            values.add(dataValue(TextDisplayAccessor.getDataStyleFlagsId(), snapshot.textFlags()));
+        } else if (snapshot.object().contentType() == HologramContentType.BLOCK) {
+            values.add(dataValue(BlockDisplayAccessor.getBlockStateId(), ObjectDisplayContent.block(snapshot.object())));
+        } else {
+            values.add(dataValue(ItemDisplayAccessor.getItemStackId(), ObjectDisplayContent.item(snapshot.object())));
+        }
         values.add(dataValue(DisplayAccessor.getDataBillboardConstraintsId(), billboardId(snapshot.billboard())));
         values.add(dataValue(DisplayAccessor.getDataViewRangeId(), snapshot.viewRange()));
         values.add(dataValue(DisplayAccessor.getDataScaleId(), new Vector3f(snapshot.scale(), snapshot.scale(), snapshot.scale())));

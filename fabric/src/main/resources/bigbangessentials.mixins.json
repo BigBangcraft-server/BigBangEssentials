@@ -3,6 +3,8 @@
   "package": "com.pedrodalben.bigbangessentials.fabric.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "BlockDisplayAccessor",
+    "ItemDisplayAccessor",
     "BlockItemMixin",
     "CrateInteractionMixin",
     "DisplayAccessor",
