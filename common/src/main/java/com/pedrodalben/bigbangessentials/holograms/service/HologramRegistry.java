@@ -164,6 +164,28 @@ public final class HologramRegistry {
             return playerScopedPlaceholders;
         }
 
+        private int duration(int page) {
+            int override = definition.pages().get(page).durationTicks();
+            return override > 0 ? override : definition.pageSwitchIntervalTicks();
+        }
+
+        // Skip complete cycles when a viewer returns after a long absence.
+        void advancePages(long now) {
+            int size = definition.pages().size();
+            if (definition.pageSwitchIntervalTicks() <= 0 || size < 2) return;
+            if (nextPageTick == Long.MAX_VALUE) nextPageTick = now + duration(activePage);
+            if (nextPageTick > now) return;
+            if (now > nextPageTick) {
+                long cycle = 0;
+                for (int i = 0; i < size; i++) cycle += duration(i);
+                nextPageTick += ((now - nextPageTick) / cycle) * cycle;
+            }
+            while (nextPageTick <= now) {
+                activePage = (activePage + 1) % size;
+                nextPageTick += duration(activePage);
+            }
+        }
+
         public int activePage() {
             return activePage;
         }
