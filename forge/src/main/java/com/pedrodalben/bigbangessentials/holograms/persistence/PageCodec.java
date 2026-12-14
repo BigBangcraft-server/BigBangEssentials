@@ -10,18 +10,18 @@ public final class PageCodec {
     private PageCodec() {}
 
     private record SavedLine(String value, double height, double x, double y, double z, float scale,
-                             String facing, String permission, Set<HologramFlag> flags, boolean literal) {
+                             String facing, String permission, Set<HologramFlag> flags, boolean literal, HologramLine.Extras extras) {
         SavedLine(HologramLine line) {
             this(line.persistentValue(), line.height(), line.offsetX(), line.offsetY(), line.offsetZ(),
                 line.scale(), line.facing(), line.requiredPermission(), line.flags(),
-                line.contentType() == HologramContentType.TEXT);
+                line.contentType() == HologramContentType.TEXT, line.extras());
         }
 
         HologramLine restore() {
             HologramLine line = literal ? HologramLine.text(value) : HologramLine.parse(value);
             for (var flag : flags) line = line.withFlagAdded(flag);
             return line.withHeight(height).withOffset(x, y, z).withScale(scale)
-                .withFacing(facing).withRequiredPermission(permission);
+                .withFacing(facing).withRequiredPermission(permission).withExtras(extras);
         }
     }
 
