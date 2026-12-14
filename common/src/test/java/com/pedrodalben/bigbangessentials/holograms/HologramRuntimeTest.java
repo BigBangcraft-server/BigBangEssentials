@@ -47,4 +47,25 @@ class HologramRuntimeTest {
         registry.remove(ID);
         assertTrue(registry.candidates(Level.OVERWORLD.location(), 0, 0, 16).isEmpty());
     }
+
+    @Test
+    void sharesOnlyGlobalTextWithinTheSameTick() {
+        var registry = new HologramRegistry();
+        var engine = new PlaceholderEngine();
+        var calls = new AtomicInteger();
+        engine.register(new HologramPlaceholderResolver() {
+            public boolean supports(String key) { return true; }
+            public boolean isPlayerScoped() { return false; }
+            public String resolve(String key, HologramDefinition def, ServerPlayer viewer) {
+                return Integer.toString(calls.incrementAndGet());
+            }
+        });
+        var render = new RenderService(registry, mock(ViewerService.class), MetricsService.getInstance(), engine, new AnimationEngine());
+        var hologram = registry.add(definition().build(), true, false);
+        for (int i = 0; i < 100; i++) {
+            assertEquals("1", render.buildSnapshot(hologram, null, 10).text().getString());
+        }
+        assertEquals("2", render.buildSnapshot(hologram, null, 11).text().getString());
+        assertEquals(2, calls.get());
+    }
 }
