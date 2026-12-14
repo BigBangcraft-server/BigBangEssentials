@@ -1567,17 +1567,14 @@ public final class HologramCommand {
         if (playerName != null) {
             ServerPlayer target = source.getServer().getPlayerList().getPlayerByName(playerName);
             if (target == null) { sendError(source, "Jogador nao encontrado: " + playerName); return 0; }
-            mgr.getViewerService().setCurrentPage(target, id, page);
-            mgr.onPlayerStateInvalidated(target);
-            mgr.syncPlayerNow(target);
-            sendSuccess(source, "Pagina alterada para jogador " + playerName + ": " + (page + 1));
+            int actual = mgr.switchPageForPlayer(target, h.id(), page);
+            if (actual < 0) { sendError(source, "Nenhuma pagina visivel para o jogador."); return 0; }
+            sendSuccess(source, "Pagina alterada para jogador " + playerName + ": " + (actual + 1));
         } else {
             for (ServerPlayer p : source.getServer().getPlayerList().getPlayers()) {
-                mgr.getViewerService().setCurrentPage(p, id, page);
-                mgr.onPlayerStateInvalidated(p);
-                mgr.syncPlayerNow(p);
+                mgr.switchPageForPlayer(p, h.id(), page);
             }
-            sendSuccess(source, "Pagina alterada para todos: " + (page + 1));
+            sendSuccess(source, "Paginas atualizadas conforme as permissoes dos jogadores.");
         }
         return 1;
     }
@@ -1590,11 +1587,8 @@ public final class HologramCommand {
         if (playerName != null) {
             ServerPlayer target = source.getServer().getPlayerList().getPlayerByName(playerName);
             if (target == null) { sendError(source, "Jogador nao encontrado."); return 0; }
-            int current = mgr.getViewerService().getCurrentPage(target, id);
-            int newPage = next ? (current + 1) % h.pages().size() : (current - 1 + h.pages().size()) % h.pages().size();
-            mgr.getViewerService().setCurrentPage(target, id, newPage);
-            mgr.onPlayerStateInvalidated(target);
-            mgr.syncPlayerNow(target);
+            int newPage = mgr.switchPageForPlayer(target, h.id(), next ? -1 : -2);
+            if (newPage < 0) { sendError(source, "Nenhuma pagina visivel para o jogador."); return 0; }
             sendSuccess(source, (next ? "Proxima" : "Anterior") + " pagina: " + (newPage + 1));
         } else {
             sendError(source, "Use /bbholo page next <id> <player>");

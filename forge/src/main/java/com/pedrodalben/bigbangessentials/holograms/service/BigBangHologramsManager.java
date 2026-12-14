@@ -196,14 +196,31 @@ public final class BigBangHologramsManager implements HologramService {
         return interactionHandler;
     }
 
-    private void switchPageForPlayer(ServerPlayer player, String hologramId, int pageIndex) {
+    public synchronized int switchPageForPlayer(ServerPlayer player, String hologramId, int pageIndex) {
         HologramRegistry.ManagedHologram hologram = registry.get(hologramId);
-        if (hologram == null) {
-            return;
+        if (hologram == null) return -1;
+        hologramId = hologram.definition().id();
+        var session = viewerService.getSession(player);
+        var rendered = session.fingerprints().get(hologramId);
+        int current = rendered == null ? session.currentPages().getOrDefault(hologramId, hologram.activePage())
+            : rendered.pageIndex();
+        int count = hologram.definition().pages().size();
+        int target = switch (pageIndex) {
+            case -1 -> (current + 1) % count;
+            case -2 -> Math.floorMod(current - 1, count);
+            default -> Math.max(0, Math.min(pageIndex, count - 1));
+        };
+        int direction = pageIndex == -2 ? -1 : 1;
+        target = renderService.allowedPage(hologram.definition(), player, target, direction);
+        if (target < 0) {
+            syncViewer(player);
+            return -1;
         }
-        viewerService.setCurrentPage(player, hologramId, pageIndex);
-        viewerService.invalidate(player);
-        syncViewer(player);
+        session.currentPages().put(hologramId, target);
+        if (session.visibleIds().contains(hologramId)) {
+            renderService.updateHologram(player, hologram, tickCounter);
+        }
+        return target;
     }
 
     @Override
