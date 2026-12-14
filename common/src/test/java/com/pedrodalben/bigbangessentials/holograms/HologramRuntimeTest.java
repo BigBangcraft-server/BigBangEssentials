@@ -235,4 +235,38 @@ class HologramRuntimeTest {
             manager.shutdown();
         }
     }
+
+    @Test
+    void repeatedEditsKeepOneDeadlineAndPageRotationDoesNotDelayText() {
+        var manager = BigBangHologramsManager.getInstance();
+        var player = viewer();
+        try (var metadata = mockStatic(TextDisplayMetadata.class)) {
+            manager.initialize();
+            int baseline = manager.getStats().pendingContentUpdates();
+            var second = new HologramPage(List.of(HologramLine.text("next")), List.of(), 17, "", Set.of());
+            var def = definition().page(second).pageSwitchIntervalTicks(30).refreshIntervalTicks(40).build();
+            manager.createOrUpdate(def);
+            assertEquals(baseline, manager.getStats().pendingContentUpdates());
+            manager.showTo(player, ID);
+            for (int i = 0; i < 100; i++) manager.createOrUpdate(def);
+            assertEquals(baseline + 1, manager.getStats().pendingContentUpdates());
+            var hologram = manager.getRegistry().get(ID);
+            long first = hologram.nextUpdateTick();
+            for (int i = 0; i < 30; i++) manager.tick();
+            assertEquals(1, hologram.activePage());
+            assertEquals(first + 10, hologram.nextUpdateTick());
+            manager.hideFrom(player, ID);
+            assertEquals(baseline, manager.getStats().pendingContentUpdates());
+            for (int i = 0; i < 487; i++) manager.tick();
+            manager.showTo(player, ID);
+            assertEquals(0, hologram.activePage());
+            assertEquals(first + 517, hologram.nextUpdateTick());
+            manager.onPlayerDisconnect(player);
+            assertEquals(baseline, manager.getStats().pendingContentUpdates());
+            manager.delete(ID);
+        } finally {
+            manager.onPlayerDisconnect(player);
+            manager.shutdown();
+        }
+    }
 }
