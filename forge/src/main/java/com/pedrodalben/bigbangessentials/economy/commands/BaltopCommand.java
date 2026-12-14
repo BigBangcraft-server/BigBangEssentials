@@ -11,7 +11,7 @@ import net.minecraft.server.MinecraftServer;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -117,14 +117,16 @@ public class BaltopCommand {
     }
 
     // ── Async cache rebuild (BalanceTopImpl.calculateBalanceTopMapAsync port) ─
-    public static CompletableFuture<Void> refreshCacheAsync(MinecraftServer server) {
+    private static CompletableFuture<Void> refreshTask = CompletableFuture.completedFuture(null);
+
+    public static synchronized CompletableFuture<Void> refreshCacheAsync(MinecraftServer server) {
         if (!cacheBuilding.compareAndSet(false, true)) {
-            return CompletableFuture.completedFuture(null); // Already building
+            return refreshTask;
         }
-        return CompletableFuture.runAsync(() -> {
+        return refreshTask = CompletableFuture.runAsync(() -> {
             try {
                 Map<UUID, BigDecimal> all = EconomyManager.getInstance().getAllBalances();
-                List<BaltopEntry> entries = new CopyOnWriteArrayList<>();
+                List<BaltopEntry> entries = new ArrayList<>(all.size());
                 BigDecimal total = BigDecimal.ZERO;
 
                 for (Map.Entry<UUID, BigDecimal> e : all.entrySet()) {
@@ -158,8 +160,13 @@ public class BaltopCommand {
         });
     }
 
-    /** Invalidate cache (call after eco give/take/set). */
+    public static CompletableFuture<List<String>> hologramRanking(MinecraftServer server) {
+        return refreshCacheAsync(server).thenApply(ignored -> cachedTop.stream().limit(20)
+            .map(entry -> entry.name() + " · " + entry.balance().toPlainString()).toList());
+    }
+
     public static void invalidateCache() {
+        com.pedrodalben.bigbangessentials.holograms.service.LiveContent.invalidate("money");
         cacheAge = 0L;
     }
 }

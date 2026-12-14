@@ -20,6 +20,14 @@ public record RenderSnapshot(
     byte textFlags,
     float viewRange,
     Display.BillboardConstraints billboard,
-    float scale
+    float scale,
+    com.pedrodalben.bigbangessentials.holograms.api.HologramLine object,
+    DisplayStyle style, HitTarget hit
 ) {
+    public net.minecraft.world.entity.EntityType<?> entityType() {
+        if (hit != null) return net.minecraft.world.entity.EntityType.INTERACTION;
+        if (object == null) return net.minecraft.world.entity.EntityType.TEXT_DISPLAY;
+        return object.contentType() == com.pedrodalben.bigbangessentials.holograms.api.HologramContentType.BLOCK
+            ? net.minecraft.world.entity.EntityType.BLOCK_DISPLAY : net.minecraft.world.entity.EntityType.ITEM_DISPLAY;
+    }
 }

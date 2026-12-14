@@ -24,7 +24,33 @@ public class MenuCommand {
         menuService = service;
     }
 
+    private static java.util.Map<String, String> vipPricePlaceholders() {
+        java.util.Map<?, ?> prices = java.util.Map.of();
+        try {
+            Class<?> shop = Class.forName("br.com.pedrodalben.easyvip.webstore.ShopService");
+            prices = (java.util.Map<?, ?>) shop.getMethod("catalogPrices").invoke(null);
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            // The menu still shows the VIP details when EasyVIP is absent or unavailable.
+        }
+        var placeholders = new java.util.HashMap<String, String>();
+        for (String tier : java.util.List.of("pokeball", "ultraball", "masterball")) {
+            Object price = prices.get("allthemons-vip-" + tier + "-30d");
+            placeholders.put("atm_price_" + tier, price instanceof String value ? "<green>" + value : "<yellow>Indisponível");
+        }
+        return placeholders;
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("comprarvip")
+            .requires(source -> source.getEntity() instanceof ServerPlayer player
+                && PermissionAPI.hasPermission(player.getUUID(), "bigbangessentials.menu.comprarvip"))
+            .executes(context -> {
+                if (menuService == null) return 0;
+                ServerPlayer player = context.getSource().getPlayerOrException();
+                MenuContext menuContext = new MenuContext(player.getUUID(), "pt_BR", null, vipPricePlaceholders(), "command", "comprarvip", UUID.randomUUID());
+                menuService.openMenu(player, "vip_allthemons", menuContext);
+                return 1;
+            }));
         dispatcher.register(Commands.literal("bbmenu")
             .requires(source -> {
                 if (source.getEntity() instanceof ServerPlayer sp) {

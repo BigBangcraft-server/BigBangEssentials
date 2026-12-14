@@ -23,7 +23,7 @@ public final class ClientOnlyTextDisplayRenderer implements HologramRenderer {
             snapshot.location().z() + snapshot.offsetZ(),
             0.0F,
             0.0F,
-            EntityType.TEXT_DISPLAY,
+            snapshot.entityType(),
             0,
             Vec3.ZERO,
             0.0D
@@ -34,6 +34,11 @@ public final class ClientOnlyTextDisplayRenderer implements HologramRenderer {
     @Override
     public void update(ServerPlayer player, RenderSnapshot snapshot) {
         player.connection.send(new ClientboundSetEntityDataPacket(snapshot.entityId(), TextDisplayMetadata.create(snapshot)));
+    }
+
+    @Override
+    public void update(ServerPlayer player, RenderSnapshot previous, RenderSnapshot snapshot) {
+        player.connection.send(new ClientboundSetEntityDataPacket(snapshot.entityId(), TextDisplayMetadata.update(previous,snapshot)));
     }
 
     @Override

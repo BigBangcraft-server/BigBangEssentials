@@ -9,5 +9,9 @@ public interface HologramRenderer {
 
     void update(ServerPlayer player, RenderSnapshot snapshot);
 
+    default void update(ServerPlayer player, RenderSnapshot previous, RenderSnapshot snapshot) {
+        update(player,snapshot);
+    }
+
     void hide(ServerPlayer player, int entityId);
 }

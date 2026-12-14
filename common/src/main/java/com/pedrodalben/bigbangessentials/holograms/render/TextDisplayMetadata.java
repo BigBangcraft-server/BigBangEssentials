@@ -25,6 +25,10 @@ public final class TextDisplayMetadata {
         return f.createMetadata(snapshot);
     }
 
+    public static List<SynchedEntityData.DataValue<?>> update(RenderSnapshot previous, RenderSnapshot snapshot) {
+        return factory.updateMetadata(previous,snapshot);
+    }
+
     static boolean isInstalled() {
         return factory != null;
     }

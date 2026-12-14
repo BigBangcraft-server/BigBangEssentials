@@ -116,3 +116,8 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 
 sourceSets.main.resources.srcDir generateModMetadata
 legacyForge.ideSyncTask generateModMetadata
+
+// Forge 1.20.1 discovers mixin configurations via the jar manifest.
+tasks.named('jar', Jar) {
+    manifest.attributes('MixinConfigs': 'bigbangessentials.holograms.mixins.json')
+}

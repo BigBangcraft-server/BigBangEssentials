@@ -34,9 +34,20 @@ public final class HologramPage {
     public static HologramPage ofLines(List<String> lines) {
         List<HologramLine> mapped = new ArrayList<>();
         for (String line : lines) {
-            mapped.add(HologramLine.text(line));
+            mapped.add(HologramLine.parse(line));
         }
         return new HologramPage(mapped);
+    }
+
+    public boolean needsLayout() {
+        if (!actions.isEmpty()) return true;
+        for (var line : lines) {
+            if (line.contentType() != HologramContentType.TEXT || line.height() != 0.28
+                || line.offsetX() != 0 || line.offsetY() != 0 || line.offsetZ() != 0
+                || line.scale() != 1 || line.facing() != null || !line.requiredPermission().isBlank()
+                || !line.flags().isEmpty() || !line.extras().actions().isEmpty() || !line.extras().condition().isBlank()) return true;
+        }
+        return false;
     }
 
     public List<HologramLine> lines() {

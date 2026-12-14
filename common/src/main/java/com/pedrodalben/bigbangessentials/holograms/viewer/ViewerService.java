@@ -17,6 +17,7 @@ public final class ViewerService {
 
     public static final class ViewerSession {
         private final UUID playerUuid;
+        public String selected;
         private volatile String dimension;
         private volatile int chunkX;
         private volatile int chunkZ;
@@ -26,6 +27,9 @@ public final class ViewerService {
         private final Map<String, Integer> currentPages;
         private final Map<String, RenderFingerprint> fingerprints;
         private final Map<Integer, String> entityIdToHologram;
+        private final Map<Integer, com.pedrodalben.bigbangessentials.holograms.render.HitTarget> targets = new ConcurrentHashMap<>();
+        public Map<Integer, com.pedrodalben.bigbangessentials.holograms.render.HitTarget> targets() { return targets; }
+        private final Map<Integer, Long> clicks = new ConcurrentHashMap<>();
         private volatile long lastFullSyncTick;
         private volatile boolean dirty;
 
@@ -37,6 +41,27 @@ public final class ViewerService {
             this.currentPages = new ConcurrentHashMap<>();
             this.fingerprints = new ConcurrentHashMap<>();
             this.entityIdToHologram = new ConcurrentHashMap<>();
+        }
+
+        public boolean acceptClick(int entityId, long now, int cooldown) {
+            Long previous = clicks.get(entityId);
+            if (previous != null && now - previous < cooldown) return false;
+            clicks.put(entityId, now);
+            return true;
+        }
+
+        public void forgetEntity(int entityId) {
+            entityIdToHologram.remove(entityId);
+            clicks.remove(entityId);
+            targets.remove(entityId);
+        }
+
+        public void forget(String id, int entityId) {
+            visibleIds.remove(id);
+            fingerprints.remove(id);
+            entityIdToHologram.remove(entityId);
+            clicks.remove(entityId);
+            targets.remove(entityId);
         }
 
         public UUID playerUuid() { return playerUuid; }
@@ -69,6 +94,10 @@ public final class ViewerService {
         return session;
     }
 
+    public ViewerSession existing(UUID uuid) {
+        return sessions.get(uuid);
+    }
+
     public ViewerSession removeSession(UUID uuid) {
         return sessions.remove(uuid);
     }
@@ -77,6 +106,10 @@ public final class ViewerService {
         ViewerSession session = sessions.get(player.getUUID());
         if (session != null) {
             session.visibleIds.clear();
+            session.entityIdToHologram.clear();
+            session.fingerprints.clear();
+            session.clicks.clear();
+            session.targets.clear();
         }
     }
 
@@ -124,7 +157,7 @@ public final class ViewerService {
     }
 
     public void setFingerprint(ServerPlayer player, String hologramId, RenderFingerprint fingerprint) {
-        ViewerSession session = getSession(player);
+        ViewerSession session = sessions.computeIfAbsent(player.getUUID(), ViewerSession::new);
         session.fingerprints.put(hologramId, fingerprint);
     }
 

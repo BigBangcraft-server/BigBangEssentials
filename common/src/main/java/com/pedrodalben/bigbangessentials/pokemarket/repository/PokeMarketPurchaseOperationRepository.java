@@ -21,6 +21,13 @@ public final class PokeMarketPurchaseOperationRepository {
         return database.getExecutor().executeUpdate("pokemarket.purchase.status.any", "UPDATE bbe_pokemarket_purchase_operations SET status=?,updated_at=?,last_error=?,version=version+1,completed_at=? WHERE id=?", s -> { s.setString(1, to.name()); s.setLong(2, System.currentTimeMillis()); s.setString(3, error); if (to == PurchaseOperationStatus.COMPLETED || to == PurchaseOperationStatus.REFUNDED || to == PurchaseOperationStatus.FAILED) s.setLong(4, System.currentTimeMillis()); else s.setNull(4, java.sql.Types.BIGINT); s.setString(5, id.toString()); }).thenApply(n -> n == 1);
     }
     public CompletableFuture<Optional<PurchaseOperation>> find(UUID id) { return database.getExecutor().querySingle("pokemarket.purchase.find", "SELECT * FROM bbe_pokemarket_purchase_operations WHERE id=?", s -> s.setString(1, id.toString()), this::map); }
+    public CompletableFuture<BigDecimal> completedSales(UUID seller) {
+        return database.getExecutor().queryOne("pokemarket.purchase.completed_sales",
+                "SELECT COALESCE(SUM(seller_net_amount), 0) FROM bbe_pokemarket_purchase_operations "
+                        + "WHERE seller_uuid=? AND status='COMPLETED'",
+                statement -> statement.setString(1, seller.toString()), row -> row.getBigDecimal(1));
+    }
+
     public CompletableFuture<List<PurchaseOperation>> findIncomplete() { return database.getExecutor().queryList("pokemarket.purchase.incomplete", "SELECT * FROM bbe_pokemarket_purchase_operations WHERE status NOT IN ('COMPLETED','FAILED','REFUNDED') ORDER BY updated_at LIMIT 100", null, this::map); }
     private PurchaseOperation map(ResultSet r) throws java.sql.SQLException { String refund = r.getString("refund_operation_key"); return new PurchaseOperation(UUID.fromString(r.getString("id")), UUID.fromString(r.getString("listing_id")), UUID.fromString(r.getString("buyer_uuid")), UUID.fromString(r.getString("seller_uuid")), r.getBigDecimal("gross_amount"), r.getBigDecimal("sale_tax"), r.getBigDecimal("seller_net_amount"), PurchaseOperationStatus.valueOf(r.getString("status")), r.getString("debit_operation_key"), refund, r.getLong("updated_at")); }
 }

@@ -176,6 +176,11 @@ public final class HologramDefinition {
             throw new IllegalArgumentException("Hologram id cannot be null");
         }
         String normalized = id.trim().toLowerCase();
+        if (normalized.contains("//") || normalized.contains(":/") || normalized.startsWith("/") || normalized.endsWith("/")
+            || normalized.startsWith(".:") || normalized.startsWith("..:")
+            || (normalized.contains(".") && java.util.Arrays.stream(normalized.split("[:/]"))
+                .anyMatch(segment -> segment.equals(".") || segment.equals(".."))))
+            throw new IllegalArgumentException("Invalid hologram path: " + id);
         if (VALID_ID.matcher(normalized).matches()) {
             return normalized;
         }

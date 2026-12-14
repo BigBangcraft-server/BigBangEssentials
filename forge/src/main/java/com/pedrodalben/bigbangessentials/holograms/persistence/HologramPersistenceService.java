@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit;
 public final class HologramPersistenceService {
     private static final Logger LOGGER = LoggerFactory.getLogger(HologramPersistenceService.class);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final int CURRENT_SCHEMA_VERSION = 1;
+    private static final int CURRENT_SCHEMA_VERSION = 2;
     private static final String INDEX_FILE_NAME = "index.json";
     private static final String HOLOGRAMS_SUBDIR = "holograms/";
     private static final long DEBOUNCE_INTERVAL_MS = 500;
@@ -60,7 +60,11 @@ public final class HologramPersistenceService {
     private final ScheduledExecutorService debouncedSaver;
 
     public HologramPersistenceService() {
-        this.storageDir = ResourceUtil.getConfigPath(HOLOGRAMS_SUBDIR);
+        this(ResourceUtil.getConfigPath(HOLOGRAMS_SUBDIR));
+    }
+
+    HologramPersistenceService(Path storageDir) {
+        this.storageDir = storageDir;
         this.indexFile = storageDir.resolve(INDEX_FILE_NAME);
         this.quarantineDir = storageDir.resolve(QUARANTINE_DIR);
 
@@ -346,7 +350,66 @@ public final class HologramPersistenceService {
         }
     }
 
-    private void writeIndex() {
+    /** Commit a validated restore in one index update, rolling back replaced files on failure. */
+    public synchronized void restoreBatch(List<HologramDefinition> defs, List<String> removed) throws IOException {
+        var next = new HashSet<>(index);
+        next.removeAll(removed);
+        var staged = new java.util.LinkedHashMap<Path,Path>();
+        var prior = new java.util.LinkedHashMap<Path,Path>();
+        try {
+            for (var def : defs) {
+                next.add(def.id());
+                stage(staged, hologramFile(def.id()), GSON.toJson(writeDefinition(def)));
+            }
+            for (String id : removed) {
+                staged.put(hologramFile(id), null);
+                staged.put(legacyHologramFile(id), null);
+            }
+            stage(staged,indexFile,GSON.toJson(next.stream().sorted().toList()));
+            for (var entry : staged.entrySet()) {
+                Path target = entry.getKey();
+                Path backup = null;
+                if (Files.exists(target)) {
+                    if (!Files.isRegularFile(target, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                        throw new IOException("Destino inválido " + target);
+                    backup = Files.createTempFile(target.getParent(),"prior-",TMP_EXTENSION);
+                    Files.copy(target,backup,StandardCopyOption.REPLACE_EXISTING);
+                }
+                prior.put(target,backup);
+                if (entry.getValue() == null) Files.deleteIfExists(target);
+                else Files.move(entry.getValue(),target,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+            }
+            index.clear();
+            index.addAll(next);
+            pendingSaves.clear();
+        } catch (IOException failure) {
+            for (var entry : prior.entrySet()) {
+                try {
+                    if (entry.getValue() == null) Files.deleteIfExists(entry.getKey());
+                    else Files.move(entry.getValue(),entry.getKey(),StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException rollback) { failure.addSuppressed(rollback); }
+            }
+            throw failure;
+        } finally {
+            for (Path temp : staged.values()) cleanupTemp(temp);
+        }
+        for (Path temp : prior.values()) cleanupTemp(temp);
+    }
+
+    private static void stage(Map<Path,Path> staged, Path target, String content) throws IOException {
+        Files.createDirectories(target.getParent());
+        Path temp = Files.createTempFile(target.getParent(),"restore-",TMP_EXTENSION);
+        staged.put(target,temp);
+        Files.writeString(temp,content);
+    }
+
+    private static void cleanupTemp(Path temp) {
+        if (temp == null) return;
+        try { Files.deleteIfExists(temp); }
+        catch (IOException error) { LOGGER.warn("Failed to remove temporary hologram file {}",temp,error); }
+    }
+
+    private synchronized void writeIndex() {
         JsonArray array = new JsonArray();
         List<String> sorted = new ArrayList<>(index);
         sorted.sort(null);
@@ -387,7 +450,7 @@ public final class HologramPersistenceService {
         }
     }
 
-    private HologramDefinition readDefinition(JsonObject json) {
+    static HologramDefinition readDefinition(JsonObject json) {
         ResourceLocation dimensionId = ResourceLocation.parse(json.get("dimension").getAsString());
         ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, dimensionId);
 
@@ -455,21 +518,11 @@ public final class HologramPersistenceService {
             }
         }
 
-        JsonArray pagesArray = json.getAsJsonArray("pages");
-        List<HologramPage> pages = new ArrayList<>();
-        for (int i = 0; i < pagesArray.size(); i++) {
-            JsonArray linesArray = pagesArray.get(i).getAsJsonArray();
-            List<String> lines = new ArrayList<>();
-            for (int j = 0; j < linesArray.size(); j++) {
-                lines.add(linesArray.get(j).getAsString());
-            }
-            pages.add(HologramPage.ofLines(lines));
-        }
-        builder.pages(pages);
+        builder.pages(PageCodec.read(json.getAsJsonArray("pages")));
         return builder.build();
     }
 
-    private JsonObject writeDefinition(HologramDefinition definition) {
+    static JsonObject writeDefinition(HologramDefinition definition) {
         JsonObject json = new JsonObject();
         json.addProperty("id", definition.id());
         json.addProperty("ownerId", definition.ownerId());
@@ -495,7 +548,7 @@ public final class HologramPersistenceService {
         json.addProperty("hideInSpectator", definition.hideInSpectator());
         json.addProperty("requiredPermission", definition.requiredPermission());
         json.addProperty("pageSwitchIntervalTicks", definition.pageSwitchIntervalTicks());
-        json.addProperty("schemaVersion", definition.schemaVersion());
+        json.addProperty("schemaVersion", Math.max(CURRENT_SCHEMA_VERSION, definition.schemaVersion()));
         json.addProperty("createdAt", definition.createdAt());
         json.addProperty("updatedAt", definition.updatedAt());
         json.addProperty("enabled", definition.enabled());
@@ -515,16 +568,7 @@ public final class HologramPersistenceService {
         definition.metadata().forEach(metadata::addProperty);
         json.add("metadata", metadata);
 
-        JsonArray pagesArray = new JsonArray();
-        for (HologramPage page : definition.pages()) {
-            JsonArray linesArray = new JsonArray();
-            for (var line : page.lines()) {
-                linesArray.add(line.persistentValue());
-            }
-            pagesArray.add(linesArray);
-        }
-        json.add("pages", pagesArray);
-
+        json.add("pages", PageCodec.write(definition.pages()));
         return json;
     }
 }

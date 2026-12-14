@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.holograms.api;
 
 public enum HologramActionType {
+    OPEN_MENU,
     PLAYER_COMMAND,
     CONSOLE_COMMAND,
     MESSAGE,
