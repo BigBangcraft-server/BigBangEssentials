@@ -14,6 +14,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.Reader;
@@ -44,6 +46,14 @@ public class KitManager {
     private final File playerDataFile = com.pedrodalben.bigbangessentials.util.ResourceUtil.getDataFile("kit_player_data.json");
     private volatile boolean initialized = false;
     
+    private final Set<String> protectedKits = ConcurrentHashMap.newKeySet();
+    private volatile boolean dataHealthy = true;
+
+    /** Optional integrations register IDs on the server thread, before players join. */
+    public static void requireInventoryOnly(Set<String> ids) {
+        INSTANCE.protectedKits.addAll(ids);
+    }
+
     private KitManager() {}
     
     public static KitManager getInstance() {
@@ -89,6 +99,9 @@ public class KitManager {
                     }
                     
                     if (config != null && config.has("kits")) {
+                        if (config.has("inventoryOnlyKits")) {
+                            for (var id : config.getAsJsonArray("inventoryOnlyKits")) protectedKits.add(id.getAsString());
+                        }
                         JsonElement kitsElement = config.get("kits");
                         if (kitsElement != null && kitsElement.isJsonArray()) {
                             JsonArray kitsArray = kitsElement.getAsJsonArray();
@@ -200,7 +213,8 @@ public class KitManager {
             try (Reader reader = new FileReader(playerDataFile)) {
                 JsonObject data = GSON.fromJson(reader, JsonObject.class);
                 
-                if (data != null) {
+                if (data == null) throw new java.io.IOException("Empty kit ledger");
+                {
                 // Load cooldowns
                 if (data.has("cooldowns")) {
                     JsonObject cooldownsJson = data.getAsJsonObject("cooldowns");
@@ -215,7 +229,7 @@ public class KitManager {
                             }
                             this.playerCooldowns.put(playerId, cooldowns);
                         } catch (Exception e) {
-                            LOGGER.warn("Failed to load cooldown data for player: {}", e.getMessage());
+                            dataHealthy = false; LOGGER.warn("Failed to load cooldown data for player: {}", e.getMessage());
                         }
                     }
                 }
@@ -234,7 +248,7 @@ public class KitManager {
                             }
                             this.playerUsages.put(playerId, usages);
                         } catch (Exception e) {
-                            LOGGER.warn("Failed to load usage data for player: {}", e.getMessage());
+                            dataHealthy = false; LOGGER.warn("Failed to load usage data for player: {}", e.getMessage());
                         }
                     }
                 }
@@ -244,14 +258,15 @@ public class KitManager {
                 }
             }
         } catch (Exception e) {
-            LOGGER.error("Failed to load player kit data: {}", e.getMessage(), e);
+            dataHealthy = false; LOGGER.error("Failed to load player kit data: {}", e.getMessage(), e);
         }
     }
     
     /**
      * Saves player cooldown and usage data.
      */
-    private void savePlayerData() {
+    private synchronized boolean savePlayerData() {
+        if (!dataHealthy) return false;
         try {
             // Ensure directory exists
             File parentDir = playerDataFile.getParentFile();
@@ -283,12 +298,20 @@ public class KitManager {
             }
             data.add("usages", usagesJson);
             
-            try (Writer writer = new FileWriter(playerDataFile)) {
-                GSON.toJson(data, writer);
+            var target = playerDataFile.toPath().toAbsolutePath();
+            var temp = Files.createTempFile(target.getParent(), ".kits-", ".tmp");
+            try {
+                try (Writer writer = Files.newBufferedWriter(temp)) {
+                    GSON.toJson(data, writer);
+                }
+                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temp);
             }
-            LOGGER.debug("Saved player kit data");
+            return true;
         } catch (Exception e) {
             LOGGER.error("Failed to save player kit data: {}", e.getMessage(), e);
+            return false;
         }
     }
     
@@ -478,7 +501,10 @@ public class KitManager {
     /**
      * Gives a kit to a player.
      */
-    public KitUsageResult giveKit(ServerPlayer player, String kitName) {
+    public synchronized KitUsageResult giveKit(ServerPlayer player, String kitName) {
+        if (protectedKits.contains(kitName.toLowerCase(java.util.Locale.ROOT))) {
+            return deliverComplete(player, kitName);
+        }
         KitUsageResult canUse = canUseKit(player, kitName);
         if (!canUse.isAllowed()) {
             return canUse;
@@ -640,6 +666,73 @@ public class KitManager {
         }
     }
     
+    // Stable optional bridge. Only copied stacks and scalar values cross the mod boundary.
+    public static Map<String, Object> inspectKit(ServerPlayer player, String id) {
+        Kit kit = INSTANCE.getKit(id);
+        if (kit == null || !kit.isEnabled() || !INSTANCE.protectedKits.contains(id)) return Map.of();
+        List<ItemStack> items = kit.getItems().stream().map(ItemStack::copy).toList();
+        return Map.of("items", items, "interval", kit.getCooldownMillis(),
+                "remaining", INSTANCE.getRemainingCooldownPublic(player.getUUID(), id),
+                "state", INSTANCE.checkComplete(player, kit).state(),
+                "permission", java.util.Objects.toString(kit.getPermission(), ""));
+    }
+
+    public static String claimKit(ServerPlayer player, String id) {
+        if (!INSTANCE.protectedKits.contains(id)) return "Serviço indisponível";
+        KitUsageResult result = INSTANCE.giveKit(player, id);
+        return result.isAllowed() ? "ok" : result.getMessage();
+    }
+
+    private record Delivery(String state, List<ItemStack> slots) {}
+
+    private Delivery checkComplete(ServerPlayer player, Kit kit) {
+        if (!dataHealthy || kit == null || !kit.isEnabled() || kit.getItems().isEmpty()
+                || !player.isAlive() || player.isSpectator() || player.getServer() == null
+                || !player.getServer().isSameThread()) return new Delivery("Serviço indisponível", null);
+        if (kit.getPermission() != null && !PermissionAPI.hasPermission(player.getUUID(), kit.getPermission()))
+            return new Delivery("Sem permissão para este kit", null);
+        if (!canUseKit(player, kit.getName()).isAllowed())
+            return new Delivery(getRemainingCooldown(player.getUUID(), kit.getName()) > 0
+                    ? "Em espera" : "Limite de uso ou permissão", null);
+        var items = kit.getItems();
+        for (ItemStack item : items) {
+            if (item.isEmpty() || !com.pedrodalben.bigbangessentials.items.ItemSpawnHelper.canSpawnItem(player, item).isSuccess())
+                return new Delivery("Item indisponível", null);
+        }
+        Inventory inv = player.getInventory();
+        var slots = KitInventory.plan(inv.items, items, inv.getMaxStackSize());
+        return new Delivery(slots == null ? "Inventário sem espaço" : "ready", slots);
+    }
+
+    private KitUsageResult deliverComplete(ServerPlayer player, String id) {
+        Kit kit = getKit(id);
+        Delivery delivery = checkComplete(player, kit);
+        if (delivery.slots() == null) return new KitUsageResult(false, delivery.state());
+        UUID uuid = player.getUUID();
+        String name = kit.getName();
+        var cooldowns = playerCooldowns.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
+        var usages = playerUsages.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
+        Long oldEnd = cooldowns.get(name);
+        Integer oldCount = usages.get(name);
+        if (kit.getCooldownMillis() > 0 && !hasCooldownExemption(player, name))
+            setCooldown(uuid, name, System.currentTimeMillis() + kit.getCooldownMillis());
+        incrementUsage(uuid, name);
+        // Persist before applying the prepared slots. Never auto-retry an ambiguous delivery.
+        if (!savePlayerData()) {
+            cooldowns.compute(name, (key, value) -> oldEnd);
+            usages.compute(name, (key, value) -> oldCount);
+            return new KitUsageResult(false, "Falha ao registrar retirada");
+        }
+        Inventory inv = player.getInventory();
+        for (int i = 0; i < delivery.slots().size(); i++) {
+            if (inv.items.get(i) != delivery.slots().get(i)) inv.items.set(i, delivery.slots().get(i));
+        }
+        inv.setChanged();
+        player.inventoryMenu.broadcastChanges();
+        refreshKitMenus();
+        return new KitUsageResult(true, "Kit recebido");
+    }
+
     // Cooldown and Usage Tracking
 
     private long getRemainingCooldown(UUID playerId, String kitName) {
