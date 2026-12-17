@@ -32,7 +32,7 @@ public class CrateKeyEditorMenu extends AbstractCrateMenu {
     private int currentPage;
 
     public CrateKeyEditorMenu(int containerId, Inventory playerInventory, ServerPlayer player) {
-        super(MenuType.GENERIC_9x6, containerId, playerInventory, player, 6);
+        super(displayType(MenuType.GENERIC_9x6), containerId, playerInventory, player, 6);
         this.keys = new ArrayList<>(CrateService.getInstance().getAllKeys());
         this.currentPage = 0;
         keys.sort((a, b) -> a.getId().compareToIgnoreCase(b.getId()));
@@ -40,7 +40,7 @@ public class CrateKeyEditorMenu extends AbstractCrateMenu {
     }
 
     public static void open(ServerPlayer player) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new CrateKeyEditorMenu(id, inv, (ServerPlayer) p),
             Component.literal("§8§lEditor de Chaves")
         ));
@@ -92,15 +92,14 @@ public class CrateKeyEditorMenu extends AbstractCrateMenu {
         }
         lore.add(Component.literal(""));
         lore.add(Component.literal("§eClique para editar"));
-        lore.add(Component.literal("§7Shift+clique para deletar"));
+        lore.add(Component.literal(phoneDisplay() ? "§7Clique direito para excluir" : "§7Shift+clique para deletar"));
 
         icon.set(DataComponents.CUSTOM_NAME, Component.literal(
             (key.isActive() ? "§a" : "§c") + translateColorCodes(key.getName())
         ));
         icon.set(DataComponents.LORE, new ItemLore(lore));
 
-        setItem(slot, icon, p -> {
-            if (p.isShiftKeyDown()) {
+        java.util.function.Consumer<ServerPlayer> remove = p -> {
                 CrateConfirmationMenu.open(p, "§c§lDeletar Chave",
                     "§7Deletar chave '" + key.getName() + "'?",
                     "§7ID: " + key.getId(),
@@ -111,10 +110,12 @@ public class CrateKeyEditorMenu extends AbstractCrateMenu {
                         }
                         CrateKeyEditorMenu.open(p);
                     });
-            } else {
-                editKey(p, key);
-            }
+        };
+        setItem(slot, icon, p -> {
+            if (!phoneDisplay() && p.isShiftKeyDown()) remove.accept(p);
+            else editKey(p, key);
         });
+        alternate(slot, remove);
     }
 
     private void editKey(ServerPlayer p, KeyDefinition key) {

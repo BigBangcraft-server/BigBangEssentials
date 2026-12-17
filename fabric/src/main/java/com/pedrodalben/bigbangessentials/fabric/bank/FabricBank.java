@@ -63,6 +63,7 @@ public final class FabricBank {
     }
 
     public static void register() {
+        BankPhone.register();
         var permissions = PermissionRegistry.getInstance();
         var category = PermissionRegistry.PermissionCategory.ECONOMY;
         permissions.register(USE, "Abrir o banco e ler o próprio histórico", category);
@@ -383,6 +384,8 @@ public final class FabricBank {
         if (player == null) return;
         if (previous != null && player.containerMenu == previous && allowed(player, USE)) {
             BankMenus.receipt(this, player, entry);
+        } else if (previous == null) {
+            BankPhone.showReceiptIfCurrent(this, player, entry);
         }
         tell(player, entry.state().label + " · " + entry.id() + " · " + entry.detail());
     }

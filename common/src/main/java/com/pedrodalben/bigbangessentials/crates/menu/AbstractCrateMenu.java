@@ -21,6 +21,49 @@ import java.util.function.Consumer;
 
 public abstract class AbstractCrateMenu extends AbstractContainerMenu {
 
+    public interface Presentation {
+        MenuType<?> type(MenuType<?> fallback);
+        net.minecraft.world.MenuProvider wrap(net.minecraft.world.SimpleMenuProvider provider);
+    }
+
+    private static Presentation presentation;
+
+    public static void installPresentation(Presentation adapter) {
+        presentation = adapter;
+    }
+
+    protected static MenuType<?> displayType(MenuType<?> fallback) {
+        return presentation == null ? fallback : presentation.type(fallback);
+    }
+
+    protected static void openDisplay(ServerPlayer player, net.minecraft.world.SimpleMenuProvider provider) {
+        player.openMenu(presentation == null ? provider : presentation.wrap(provider));
+    }
+
+    public long displayButtons() {
+        long mask = 0;
+        for (int slot : clickHandlers.keySet()) if (slot >= 0 && slot < size) mask |= 1L << slot;
+        return mask;
+    }
+
+    protected final Map<Integer, Consumer<ServerPlayer>> secondary = new HashMap<>();
+
+    protected boolean phoneDisplay() {
+        return presentation != null && getType() == presentation.type(null);
+    }
+
+    protected void alternate(int slot, Consumer<ServerPlayer> handler) {
+        secondary.put(slot, handler);
+        if (phoneDisplay()) markDisplayAction(container.getItem(slot), "bma_secondary");
+    }
+
+    private void markDisplayAction(ItemStack stack, String key) {
+        var data = net.minecraft.world.item.component.CustomData.EMPTY;
+        var tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, data).copyTag();
+        tag.putBoolean(key, true);
+        stack.set(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(tag));
+    }
+
     protected final SimpleContainer container;
     protected final Inventory playerInventory;
     protected final ServerPlayer player;
@@ -80,7 +123,8 @@ public abstract class AbstractCrateMenu extends AbstractContainerMenu {
             return;
         }
         if (player instanceof ServerPlayer sp) {
-            Consumer<ServerPlayer> handler = clickHandlers.get(slotId);
+            Consumer<ServerPlayer> handler = phoneDisplay() && button == 1
+                    ? secondary.get(slotId) : clickHandlers.get(slotId);
             if (handler != null) {
                 sp.getServer().submit(() -> {
                     try {
@@ -108,6 +152,7 @@ public abstract class AbstractCrateMenu extends AbstractContainerMenu {
             container.setItem(i, ItemStack.EMPTY);
         }
         clickHandlers.clear();
+        secondary.clear();
     }
 
     protected void setItem(int slot, ItemStack stack) {
@@ -118,6 +163,7 @@ public abstract class AbstractCrateMenu extends AbstractContainerMenu {
         container.setItem(slot, stack);
         if (handler != null) {
             clickHandlers.put(slot, handler);
+            if (phoneDisplay()) markDisplayAction(stack, "bma_primary");
         }
     }
 

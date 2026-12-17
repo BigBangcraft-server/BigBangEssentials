@@ -39,7 +39,7 @@ public abstract class AbstractJobsEditorMenu extends AbstractCrateMenu {
     }
 
     protected AbstractJobsEditorMenu(int containerId, Inventory playerInventory, ServerPlayer player, int rows) {
-        super(MenuType.GENERIC_9x6, containerId, playerInventory, player, rows);
+        super(displayType(MenuType.GENERIC_9x6), containerId, playerInventory, player, rows);
     }
 
     protected ItemStack createIconItem(int slot, Item material, String name, String... lore) {

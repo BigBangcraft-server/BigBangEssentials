@@ -44,6 +44,12 @@ public class NeoForgeMenuProvider implements MenuProvider {
         else if (size <= 45) type = net.minecraft.world.inventory.MenuType.GENERIC_9x5;
         else type = net.minecraft.world.inventory.MenuType.GENERIC_9x6;
 
+        return createPanel(type, containerId, playerInventory);
+    }
+
+    public AbstractContainerMenu createPanel(net.minecraft.world.inventory.MenuType<?> type, int containerId,
+                                             Inventory playerInventory) {
+        int size = menu.size();
         SimpleContainer inv = new SimpleContainer(size);
         NeoForgeMenuContainer container = new NeoForgeMenuContainer(type, containerId, playerInventory, inv, size, session, service);
         session.setContainerMenu(container);

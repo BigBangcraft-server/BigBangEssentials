@@ -25,7 +25,7 @@ public class JobEditorIntegrationsMenu extends AbstractJobsEditorMenu {
     }
 
     public static void open(ServerPlayer player) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new JobEditorIntegrationsMenu(id, inv, (ServerPlayer) p),
             Component.literal("§8§lIntegrações Cobbleverse")
         ));

@@ -14,6 +14,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 final class BankMenus extends AbstractCrateMenu {
@@ -44,6 +46,21 @@ final class BankMenus extends AbstractCrateMenu {
 
     static void home(FabricBank bank, ServerPlayer player, BankPolicy policy, BankLedger.Account info,
                      String balance, boolean canTrade) {
+        var values = new LinkedHashMap<String, String>();
+        values.put("Saldo em CobbleDollars", balance);
+        values.put("Cotação", "1 CobbleDollar → " + policy.rate().toPlainString() + " coins");
+        values.put("Limite restante hoje", Math.max(0, policy.daily() - info.used()) + " CD");
+        var actions = new LinkedHashMap<String, Runnable>();
+        if (info.pending() != null) {
+            var pending = info.pending();
+            actions.put("Recibo · " + pending.state().label, () -> receipt(bank, player, pending));
+        } else if (canTrade) {
+            actions.put("Escolher valor", () -> amount(bank, player, policy, policy.minimum()));
+        } else {
+            values.put("Câmbio", "Indisponível para sua conta");
+        }
+        actions.put("Histórico de trocas", () -> bank.history(player, 0));
+        if (BankPhone.open(bank, player, "Banco", values, actions)) return;
         show(player, "Banco · CobbleDollars → coins", menu -> {
             menu.icon(10, Items.GOLD_INGOT, "§6Cotação", "1 CobbleDollar → " + policy.rate().toPlainString() + " coins",
                     "Saldo em CobbleDollars: " + balance,
@@ -63,6 +80,23 @@ final class BankMenus extends AbstractCrateMenu {
     }
 
     private static void amount(FabricBank bank, ServerPlayer player, BankPolicy policy, long amount) {
+        var values = new LinkedHashMap<String, String>();
+        values.put("Valor para trocar", amount + " CobbleDollars");
+        values.put("Limites", policy.minimum() + " a " + policy.maximum() + " CD");
+        var actions = new LinkedHashMap<String, Runnable>();
+        adjustPhone(actions, bank, player, policy, amount, -10);
+        adjustPhone(actions, bank, player, policy, amount, -1);
+        adjustPhone(actions, bank, player, policy, amount, 1);
+        adjustPhone(actions, bank, player, policy, amount, 10);
+        actions.put("Ver cotação", () -> bank.quote(player, amount));
+        actions.put("Digitar valor", () -> {
+            if (BankPhone.openAmountForm(bank, player, policy)) return;
+            BankPhone.close(player);
+            player.sendSystemMessage(Component.literal("Clique para digitar /banco trocar <valor>")
+                    .withStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/banco trocar "))));
+        });
+        actions.put("Voltar ao banco", () -> bank.open(player));
+        if (BankPhone.open(bank, player, "Banco · Escolher valor", values, actions)) return;
         show(player, "Banco · Escolher valor", menu -> {
             menu.icon(4, Items.GOLD_NUGGET, "§6" + amount + " CobbleDollars");
             adjust(menu, 9, bank, policy, amount, -10);
@@ -79,6 +113,14 @@ final class BankMenus extends AbstractCrateMenu {
         });
     }
 
+    private static void adjustPhone(LinkedHashMap<String, Runnable> actions, FabricBank bank, ServerPlayer player,
+                                    BankPolicy policy, long amount, int step) {
+        long available = step > 0 ? policy.maximum() - amount : amount - policy.minimum();
+        if (available == 0) return;
+        long delta = step > 0 ? Math.min(available, step) : -Math.min(available, -step);
+        actions.put((delta > 0 ? "+" : "") + delta + " CD", () -> amount(bank, player, policy, amount + delta));
+    }
+
     private static void adjust(BankMenus menu, int slot, FabricBank bank, BankPolicy policy, long amount, int step) {
         long available = step > 0 ? policy.maximum() - amount : amount - policy.minimum();
         if (available == 0) return;
@@ -88,6 +130,28 @@ final class BankMenus extends AbstractCrateMenu {
     }
 
     static void quote(FabricBank bank, ServerPlayer player, BankPolicy.Quote quote) {
+        var values = new LinkedHashMap<String, String>();
+        values.put("Débito", quote.amount() + " CobbleDollars");
+        values.put("Crédito", quote.coins().toPlainString() + " coins");
+        values.put("Cotação", quote.rate().toPlainString() + " coins por CD");
+        values.put("Validade", "Até " + BankPolicy.QUOTE_LIFETIME_SECONDS + " segundos");
+        var actions = new LinkedHashMap<String, Runnable>();
+        var accepted = new AtomicBoolean();
+        actions.put("Cancelar", () -> bank.open(player));
+        actions.put("Confirmar troca", () -> {
+            if (!accepted.compareAndSet(false, true)) return;
+            var waiting = new LinkedHashMap<String, String>();
+            waiting.put("Situação", "Aguardando confirmação");
+            waiting.put("Recibo", quote.id().toString());
+            var navigation = new LinkedHashMap<String, Runnable>();
+            navigation.put("Voltar ao banco", () -> bank.open(player));
+            navigation.put("Histórico", () -> bank.history(player, 0));
+            if (BankPhone.open(bank, player, "Banco · Confirmando", waiting, navigation)) {
+                BankPhone.watchReceipt(player, quote.id());
+            }
+            bank.confirm(player, quote, null);
+        });
+        if (BankPhone.open(bank, player, "Banco · Confirmar câmbio", values, actions)) return;
         show(player, "Banco · Confirmar câmbio", menu -> {
             menu.icon(13, Items.PAPER, "§6Cotação", "Débito: " + quote.amount() + " CobbleDollars",
                     "Crédito: " + quote.coins().toPlainString() + " coins",
@@ -104,6 +168,21 @@ final class BankMenus extends AbstractCrateMenu {
     }
 
     static void receipt(FabricBank bank, ServerPlayer player, BankLedger.Entry entry) {
+        var values = new LinkedHashMap<String, String>();
+        values.put("Situação", entry.state().label);
+        values.put("CobbleDollars", Long.toString(entry.amount()));
+        values.put("Coins", entry.coins().toPlainString());
+        values.put("Dia", entry.day().toString());
+        values.put("Recibo", entry.id().toString());
+        if (entry.state() == BankLedger.State.COMPLETED) values.put("Lançamento", entry.receipt());
+        values.put("Detalhes", entry.detail());
+        var actions = new LinkedHashMap<String, Runnable>();
+        actions.put("Copiar número do recibo", () -> player.sendSystemMessage(
+                Component.literal(entry.id().toString()).withStyle(Style.EMPTY.withClickEvent(
+                        new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, entry.id().toString())))));
+        actions.put("Voltar ao banco", () -> bank.open(player));
+        actions.put("Histórico", () -> bank.history(player, 0));
+        if (BankPhone.open(bank, player, "Banco · Recibo", values, actions)) return;
         show(player, "Banco · Recibo", menu -> {
             menu.icon(13, Items.PAPER, "§6" + entry.state().label,
                     "CobbleDollars: " + entry.amount(), "Coins: " + entry.coins().toPlainString(),
@@ -119,6 +198,18 @@ final class BankMenus extends AbstractCrateMenu {
     }
 
     static void history(FabricBank bank, ServerPlayer player, List<BankLedger.Entry> entries, int page) {
+        var values = new LinkedHashMap<String, String>();
+        var actions = new LinkedHashMap<String, Runnable>();
+        if (entries.isEmpty()) values.put("Histórico", "Sem trocas nesta página");
+        for (int i = 0; i < Math.min(18, entries.size()); i++) {
+            var entry = entries.get(i);
+            String label = (i + 1) + " · " + entry.state().label + " · " + entry.amount() + " CD";
+            actions.put(label, () -> receipt(bank, player, entry));
+        }
+        if (page > 0) actions.put("Página anterior", () -> bank.history(player, page - 1));
+        actions.put("Voltar ao banco", () -> bank.open(player));
+        if (entries.size() > 18) actions.put("Próxima página", () -> bank.history(player, page + 1));
+        if (BankPhone.open(bank, player, "Banco · Histórico · " + (page + 1), values, actions)) return;
         show(player, "Banco · Histórico · " + (page + 1), menu -> {
             for (int i = 0; i < Math.min(18, entries.size()); i++) {
                 var entry = entries.get(i);

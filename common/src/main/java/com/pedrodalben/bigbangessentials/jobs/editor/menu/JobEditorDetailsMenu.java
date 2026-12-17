@@ -35,7 +35,7 @@ public class JobEditorDetailsMenu extends AbstractJobsEditorMenu {
     }
 
     public static void open(ServerPlayer player, JobCatalogDefinition definition, JobEditorDraft draft) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new JobEditorDetailsMenu(id, inv, (ServerPlayer) p, definition, draft),
             Component.literal("§8§lEditando: " + definition.displayName())
         ));

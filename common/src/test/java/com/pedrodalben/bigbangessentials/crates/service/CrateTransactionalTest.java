@@ -1,5 +1,6 @@
 package com.pedrodalben.bigbangessentials.crates.service;
 
+import com.pedrodalben.bigbangessentials.crates.CrateModuleContext;
 import com.pedrodalben.bigbangessentials.crates.CrateManager;
 import com.pedrodalben.bigbangessentials.crates.domain.*;
 import com.pedrodalben.bigbangessentials.database.DatabaseManager;
@@ -52,16 +53,21 @@ class CrateTransactionalTest {
         DatabaseManager.getInstance().shutdown();
         DatabaseManager.getInstance().initialize();
 
-        openingService = CrateOpeningService.getInstance();
-        keyService = CrateKeyService.getInstance();
-        rewardService = RewardService.getInstance();
-        crateService = CrateService.getInstance();
-        metricsService = CrateMetricsService.getInstance();
-        auditService = CrateAuditService.getInstance();
+        // Rebuild repositories against this test database after restarting its executor.
+        var context = CrateModuleContext.getInstance();
+        context.shutdown();
+        context.initialize();
+        openingService = context.getOpeningService();
+        keyService = context.getKeyService();
+        rewardService = context.getRewardService();
+        crateService = context.getCrateService();
+        metricsService = context.getMetricsService();
+        auditService = context.getAuditService();
     }
 
     @AfterAll
     static void tearDown() {
+        CrateModuleContext.getInstance().shutdown();
         DatabaseManager.getInstance().shutdown();
     }
 
@@ -460,7 +466,7 @@ class CrateTransactionalTest {
 
     @Test
     void testPhysicalKeySignature_EmptyStack_Rejected() {
-        assertNull(CrateKeyService.getInstance().getKeyMarker(ItemStack.EMPTY),
+        assertNull(keyService.getKeyMarker(ItemStack.EMPTY),
             "Empty stack should be rejected (no NBT data)");
     }
 

@@ -25,7 +25,7 @@ public class JobEditorRevisionsMenu extends AbstractJobsEditorMenu {
     }
 
     public static void open(ServerPlayer player, String jobFilter) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new JobEditorRevisionsMenu(id, inv, (ServerPlayer) p, jobFilter),
             Component.literal("§8§lHistórico de Revisões")
         ));

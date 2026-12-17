@@ -32,7 +32,7 @@ public class JobsEditorMainMenu extends AbstractJobsEditorMenu {
     }
 
     public static void open(ServerPlayer player) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new JobsEditorMainMenu(id, inv, (ServerPlayer) p),
             Component.literal("§8§lJobs Editor — BigBangCraft")
         ));

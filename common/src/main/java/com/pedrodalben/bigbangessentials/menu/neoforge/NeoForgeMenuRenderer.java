@@ -35,9 +35,17 @@ public class NeoForgeMenuRenderer {
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(NeoForgeMenuRenderer.class);
     private static final Pattern PLACEHOLDER_ONLY_LINE = Pattern.compile("^\\s*\\{[^{}]+}\\s*$");
 
+    private static java.util.function.BiFunction<NeoForgeMenuProvider, MenuDefinition, net.minecraft.world.MenuProvider>
+            presentation = (provider, menu) -> provider;
+
+    public static void installPresentation(java.util.function.BiFunction<NeoForgeMenuProvider, MenuDefinition,
+            net.minecraft.world.MenuProvider> adapter) {
+        presentation = java.util.Objects.requireNonNull(adapter);
+    }
+
     public void openMenu(ServerPlayer player, MenuSession session, MenuDefinition menu, MenuContext context, MenuServiceImpl service) {
         NeoForgeMenuProvider provider = new NeoForgeMenuProvider(player, session, menu, service);
-        player.openMenu(provider);
+        player.openMenu(presentation.apply(provider, menu));
     }
 
     public void renderPage(ServerPlayer player, MenuSession session, MenuDefinition menu, MenuContext context) {

@@ -29,7 +29,7 @@ public class JobEditorPermissionsMenu extends AbstractJobsEditorMenu {
     }
 
     public static void open(ServerPlayer player, JobCatalogDefinition definition, JobEditorDraft draft) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new JobEditorPermissionsMenu(id, inv, (ServerPlayer) p, definition, draft),
             Component.literal("§8§lPermissões: " + definition.displayName())
         ));

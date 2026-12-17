@@ -32,7 +32,7 @@ public class JobEditorSimulationMenu extends AbstractJobsEditorMenu {
     }
 
     public static void open(ServerPlayer player, String jobId, String targetId) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new JobEditorSimulationMenu(id, inv, (ServerPlayer) p, jobId, targetId),
             Component.literal("§8§lSimulação de Recompensa")
         ));

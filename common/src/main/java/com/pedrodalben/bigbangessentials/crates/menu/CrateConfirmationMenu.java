@@ -29,7 +29,7 @@ public class CrateConfirmationMenu extends AbstractCrateMenu {
 
     public CrateConfirmationMenu(int containerId, Inventory playerInventory, ServerPlayer player,
                                  String title, Consumer<Boolean> callback, String... messages) {
-        super(MenuType.GENERIC_9x4, containerId, playerInventory, player, 4);
+        super(displayType(MenuType.GENERIC_9x4), containerId, playerInventory, player, 4);
         this.callback = callback;
         render(title, messages);
     }
@@ -46,7 +46,7 @@ public class CrateConfirmationMenu extends AbstractCrateMenu {
     }
 
     public static void open(ServerPlayer player, String title, String[] messages, Consumer<Boolean> callback) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new CrateConfirmationMenu(id, inv, (ServerPlayer) p, translateColorCodes(title), callback, messages),
             Component.literal(title != null ? translateColorCodes(title) : "§8§lConfirmacao")
         ));

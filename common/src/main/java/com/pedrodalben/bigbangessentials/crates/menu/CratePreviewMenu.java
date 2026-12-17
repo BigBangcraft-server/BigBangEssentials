@@ -32,14 +32,14 @@ public class CratePreviewMenu extends AbstractCrateMenu {
     };
 
     public CratePreviewMenu(int containerId, Inventory playerInventory, ServerPlayer player, String crateKey) {
-        super(MenuType.GENERIC_9x6, containerId, playerInventory, player, 6);
+        super(displayType(MenuType.GENERIC_9x6), containerId, playerInventory, player, 6);
         this.crateKey = crateKey;
         this.crate = CrateService.getInstance().getCrateByKey(crateKey);
         render();
     }
 
     public static void open(ServerPlayer player, String crateKey) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new CratePreviewMenu(id, inv, (ServerPlayer) p, crateKey),
             Component.literal("§8§lPreview: " + crateKey)
         ));

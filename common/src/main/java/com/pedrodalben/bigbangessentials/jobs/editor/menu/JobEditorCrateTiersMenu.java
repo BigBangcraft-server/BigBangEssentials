@@ -28,7 +28,7 @@ public class JobEditorCrateTiersMenu extends AbstractJobsEditorMenu {
     }
 
     public static void open(ServerPlayer player, String scope) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new JobEditorCrateTiersMenu(id, inv, (ServerPlayer) p, scope),
             Component.literal("§8§lCrate Tiers — BigBangCraft")
         ));

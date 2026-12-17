@@ -29,7 +29,7 @@ public class JobEditorRewardsMenu extends AbstractJobsEditorMenu {
     }
 
     public static void open(ServerPlayer player, JobCatalogDefinition definition, JobEditorDraft draft) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new JobEditorRewardsMenu(id, inv, (ServerPlayer) p, definition, draft),
             Component.literal("§8§lRecompensas: " + definition.displayName())
         ));

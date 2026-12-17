@@ -34,7 +34,7 @@ public class CrateRewardEffectsMenu extends AbstractCrateMenu {
 
     public CrateRewardEffectsMenu(int containerId, Inventory playerInventory, ServerPlayer player,
                                    String crateKey, CrateReward reward) {
-        super(MenuType.GENERIC_9x6, containerId, playerInventory, player, 6);
+        super(displayType(MenuType.GENERIC_9x6), containerId, playerInventory, player, 6);
         this.crateKey = crateKey;
         this.reward = reward;
         this.currentPage = 0;
@@ -42,7 +42,7 @@ public class CrateRewardEffectsMenu extends AbstractCrateMenu {
     }
 
     public static void open(ServerPlayer player, String crateKey, CrateReward reward) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new CrateRewardEffectsMenu(id, inv, (ServerPlayer) p, crateKey, reward),
             Component.literal("§8§lEfeitos: " + reward.getName())
         ));
@@ -70,14 +70,14 @@ public class CrateRewardEffectsMenu extends AbstractCrateMenu {
             lore.add(Component.literal("§7Valor: §f" + value));
             lore.add(Component.literal(""));
             lore.add(Component.literal("§e§lClique para editar via comando"));
-            lore.add(Component.literal("§7Shift+clique para remover"));
+            lore.add(Component.literal(phoneDisplay() ? "§7Clique direito para remover" : "§7Shift+clique para remover"));
 
             icon.set(DataComponents.CUSTOM_NAME, Component.literal("§f#" + (start + slotIdx) + " §8- §7" + type));
             icon.set(DataComponents.LORE, new ItemLore(lore));
 
             int idx = i;
             setItem(slot, icon, p -> {
-                if (p.isShiftKeyDown()) {
+                if (!phoneDisplay() && p.isShiftKeyDown()) {
                     reward.removeWinEffect(idx);
                     CrateService.getInstance().updateReward(crateKey, reward);
                     p.sendSystemMessage(Component.literal("§cEfeito #" + idx + " removido."));
@@ -92,6 +92,13 @@ public class CrateRewardEffectsMenu extends AbstractCrateMenu {
                     p.sendSystemMessage(Component.literal("§eOu remova shifted aqui e adicione novo com os botoes abaixo."));
                 }
             });
+            alternate(slot, p -> CrateConfirmationMenu.open(p, "Remover efeito", effect, confirmed -> {
+                if (confirmed && idx < reward.getWinEffects().size() && effect.equals(reward.getWinEffects().get(idx))) {
+                    reward.removeWinEffect(idx);
+                    CrateService.getInstance().updateReward(crateKey, reward);
+                }
+                CrateRewardEffectsMenu.open(p, crateKey, reward);
+            }));
         }
 
         renderBottomBar(effects.size());

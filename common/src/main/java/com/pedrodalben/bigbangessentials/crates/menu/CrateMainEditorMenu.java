@@ -32,7 +32,7 @@ public class CrateMainEditorMenu extends AbstractCrateMenu {
     private int currentPage;
 
     public CrateMainEditorMenu(int containerId, Inventory playerInventory, ServerPlayer player) {
-        super(MenuType.GENERIC_9x6, containerId, playerInventory, player, 6);
+        super(displayType(MenuType.GENERIC_9x6), containerId, playerInventory, player, 6);
         this.crates = new ArrayList<>(CrateService.getInstance().getAllCrates());
         this.currentPage = 0;
         crates.sort((a, b) -> a.getKey().compareToIgnoreCase(b.getKey()));
@@ -40,7 +40,7 @@ public class CrateMainEditorMenu extends AbstractCrateMenu {
     }
 
     public static void open(ServerPlayer player) {
-        player.openMenu(new SimpleMenuProvider(
+        openDisplay(player, new SimpleMenuProvider(
             (id, inv, p) -> new CrateMainEditorMenu(id, inv, (ServerPlayer) p),
             Component.literal("§8§lEditor de Crates")
         ));

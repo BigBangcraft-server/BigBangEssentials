@@ -22,6 +22,10 @@ public class FabricModEntrypoint implements ModInitializer {
         TextDisplayMetadata.install(new FabricTextDisplayMetadataFactory());
 
         // Initialize common systems
+        com.pedrodalben.bigbangessentials.menu.neoforge.NeoForgeMenuRenderer
+                .installPresentation(PhonePresentation::adapt);
+        com.pedrodalben.bigbangessentials.crates.menu.AbstractCrateMenu
+                .installPresentation(new EditorPresentation());
         BigBangEssentials.init();
         FabricBank.register();
 
