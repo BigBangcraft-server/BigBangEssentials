@@ -91,9 +91,13 @@ public class PlayerStateCommands {
         ServerPlayer target = resolveTarget(src, targetName);
         if (target == null) return 0;
         boolean newState = enable != null ? enable : !target.getAbilities().mayfly;
-        target.getAbilities().mayfly = newState;
-        if (!newState) target.getAbilities().flying = false;
-        target.onUpdateAbilities();
+        boolean self = !isOtherTarget(src, target);
+        if (newState && self && !com.pedrodalben.bigbangessentials.vip.VipFlight.mayEnable(target)) return 0;
+        if (newState || !com.pedrodalben.bigbangessentials.vip.VipFlight.disableSafely(target)) {
+            target.getAbilities().mayfly = newState;
+            if (!newState) target.getAbilities().flying = false;
+            target.onUpdateAbilities();
+        }
         target.fallDistance = 0f;
         String state = newState ? "§aenabled" : "§cdisabled";
         if (isOtherTarget(src, target)) {
