@@ -154,6 +154,9 @@ public class LuckPermsAdapter implements ExternalPermissionAdapter {
     }
 
     private boolean getDefaultPermissionValue(String permission) {
+        var config = com.pedrodalben.bigbangessentials.config.ConfigManager.getInstance();
+        if (config != null && com.pedrodalben.bigbangessentials.vip.VipPermissionDefaults.denied(
+            config.getConfig(com.pedrodalben.bigbangessentials.config.ConfigManager.MAIN_CONFIG), permission)) return false;
         return PermissionRegistry.getInstance().getDefaultPermissionValue(permission);
     }
 
