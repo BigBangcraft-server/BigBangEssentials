@@ -18,6 +18,9 @@ import sys
 import tempfile
 import time
 import uuid
+import zipfile
+import ctypes
+import select
 
 REMOTE = "brainiac:/home/brainiac/modded/bigmoncraft-ruinas"
 BOT_MODULES = "/home/pedro/Documentos/java/BigBangDungeon/local/bots/node_modules"
@@ -29,10 +32,128 @@ FTB_MODS = ("ftb-chunks-fabric-2101.1.25.jar", "ftb-teams-fabric-2101.1.12.jar",
     "architectury-13.0.12-fabric.jar", "cobblemon-multi-battle-1.2.0-1.21.1.jar",
     "rctmod-fabric-1.21.1-0.19.2-beta.jar", "rctapi-fabric-1.21.1-0.16.2-beta.jar",
     "ForgeConfigAPIPort-v21.1.6-1.21.1-Fabric.jar")
+BACKPACK_MODS = ("owo-lib-0.12.15.4+1.21.jar", "sophisticatedbackpacks-1.21.1-3.23.4.3.106.jar",
+    "sophisticatedcore-1.21.1-1.2.9.21.168.jar", "ForgeConfigAPIPort-v21.1.6-1.21.1-Fabric.jar",
+    "cloth-config-15.0.166-fabric.jar")
+INTERMEDIARY = Path("/home/pedro/.gradle/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged-intermediary/1.21.1-loom.mappings.1_21_1.layered+hash.2198-v2/minecraft-merged-intermediary-1.21.1-loom.mappings.1_21_1.layered+hash.2198-v2.jar")
+MISSIONS = Path("/home/pedro/.codex/worktrees/bmc-mochila/BigMinecraftAddons/season/porto/missions.json")
+LAB_MOD = r'''package bmclab;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.class_2170;
+import com.pedrodalben.bigminecraftaddons.mission.Missions;
+public final class LabEntrypoint implements ModInitializer {
+    public void onInitialize() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
+        {
+            dispatcher.register(class_2170.method_9247("bmc_lab_visit")
+                .requires(source -> source.method_9259(2))
+                .executes(ctx -> { boolean result = Missions.visitNpc(ctx.getSource().method_9207(), "p02");
+                    System.out.println("[BMC_LAB] researcher interaction=" + result); return result ? 1 : 0; }));
+            dispatcher.register(class_2170.method_9247("bmc_lab_league_start")
+                .requires(source -> source.method_9259(2))
+                .executes(ctx -> { ctx.getSource().method_9207().method_5780("bbg_league_active");
+                    System.out.println("[BMC_LAB] league enabled"); return 1; }));
+            dispatcher.register(class_2170.method_9247("bmc_lab_league_end")
+                .requires(source -> source.method_9259(2))
+                .executes(ctx -> { ctx.getSource().method_9207().method_5738("bbg_league_active");
+                    System.out.println("[BMC_LAB] league disabled"); return 1; }));
+        });
+    }
+}'''
+
+def make_lab_mod(lab, addons_jar):
+    """Build a test-only admin command against intermediary names; never install this mod."""
+    work = lab / "lab-compile"
+    work.mkdir()
+    api = lab / "mods/fabric-api-0.116.19-1.21.1.jar"
+    with zipfile.ZipFile(api) as source:
+        modules = [n for n in source.namelist() if n.startswith("META-INF/jars/fabric-command-api-v2-")
+                   or n.startswith("META-INF/jars/fabric-api-base-")]
+        assert len(modules) == 2
+        for name in modules: (work / Path(name).name).write_bytes(source.read(name))
+    source_file = work / "LabEntrypoint.java"
+    source_file.write_text(LAB_MOD)
+    cp = (lab / "runtime/classpath.txt").read_text().strip()
+    cp += ":" + ":".join(str(p) for p in [INTERMEDIARY, addons_jar.resolve(), *work.glob("*.jar")])
+    subprocess.run(["javac", "-proc:none", "--release", "21", "-cp", cp, "-d", str(work), str(source_file)], cwd=lab, check=True)
+    metadata = {"schemaVersion": 1, "id": "bmc_lab", "version": "1", "environment": "server",
+        "entrypoints": {"main": ["bmclab.LabEntrypoint"]}, "depends": {"bigminecraftaddons": "*"}}
+    with zipfile.ZipFile(lab / "mods/bmc-lab.jar", "w") as jar:
+        jar.writestr("fabric.mod.json", json.dumps(metadata))
+        jar.write(work / "bmclab/LabEntrypoint.class", "bmclab/LabEntrypoint.class")
+
+def client_command(client_dir):
+    """Use installed, read-only libraries and assets with an offline disposable client."""
+    base = Path("/home/pedro/Documents/curseforge/minecraft/Install")
+    def metadata(name): return json.loads((base / "versions" / name / (name + ".json")).read_text())
+    def library(name):
+        group, artifact, version, *classifier = name.split(":")
+        path = base / "libraries" / group.replace(".", "/") / artifact / version / ("-".join([artifact, version] + classifier) + ".jar")
+        if not path.is_file(): raise FileNotFoundError(path)
+        return str(path)
+    minecraft = metadata("1.21.1")
+    cp = [library(item["name"]) for item in metadata("fabric-loader-0.20.1-1.21.1")["libraries"]]
+    for entry in minecraft["libraries"]:
+        rules = entry.get("rules", [])
+        if rules and not any(rule.get("os", {}).get("name", "linux") == "linux" and rule["action"] == "allow" for rule in rules): continue
+        cp.append(library(entry["name"]))
+    cp.append(str(base / "versions/1.21.1/1.21.1.jar"))
+    return ["java", "-Xms256m", "-Xmx3G", "-XX:ActiveProcessorCount=3",
+        "-Djava.library.path=" + str(base / "natives/fabric-0.20.1-1.21.1"),
+        "-Duser.home=" + str(client_dir), "-Djava.io.tmpdir=" + str(client_dir),
+        "-cp", ":".join(cp), "net.fabricmc.loader.impl.launch.knot.KnotClient",
+        "--version", "1.21.1", "--username", PLAYER, "--accessToken", "0", "--userType", "legacy",
+        "--gameDir", str(client_dir), "--assetsDir", str(base / "assets"), "--assetIndex", minecraft["assets"],
+        "--width", "960", "--height", "640", "--quickPlayMultiplayer", "127.0.0.1:26180"]
+
+def client_input(display_name, text=None, key=None):
+    """Send keys only to the disposable Xvfb display, never the user's desktop."""
+    x = ctypes.CDLL("libX11.so.6")
+    xt = ctypes.CDLL("libXtst.so.6")
+    ptr, ul = ctypes.c_void_p, ctypes.c_ulong
+    x.XOpenDisplay.argtypes = [ctypes.c_char_p]; x.XOpenDisplay.restype = ptr
+    x.XDefaultRootWindow.argtypes = [ptr]; x.XDefaultRootWindow.restype = ul
+    x.XQueryTree.argtypes = [ptr, ul, ctypes.POINTER(ul), ctypes.POINTER(ul), ctypes.POINTER(ctypes.POINTER(ul)), ctypes.POINTER(ctypes.c_uint)]
+    x.XFetchName.argtypes = [ptr, ul, ctypes.POINTER(ctypes.c_char_p)]
+    x.XSetInputFocus.argtypes = [ptr, ul, ctypes.c_int, ul]
+    x.XStringToKeysym.argtypes = [ctypes.c_char_p]; x.XStringToKeysym.restype = ul
+    x.XKeysymToKeycode.argtypes = [ptr, ul]; x.XKeysymToKeycode.restype = ctypes.c_uint
+    x.XFlush.argtypes = [ptr]; x.XFree.argtypes = [ptr]; x.XCloseDisplay.argtypes = [ptr]
+    xt.XTestFakeKeyEvent.argtypes = [ptr, ctypes.c_uint, ctypes.c_int, ul]
+    display = x.XOpenDisplay(display_name.encode())
+    if not display: raise RuntimeError("Não foi possível abrir o Xvfb isolado")
+    try:
+        root = x.XDefaultRootWindow(display); root_return = ul(); parent = ul()
+        children = ctypes.POINTER(ul)(); count = ctypes.c_uint()
+        if not x.XQueryTree(display, root, ctypes.byref(root_return), ctypes.byref(parent), ctypes.byref(children), ctypes.byref(count)):
+            raise RuntimeError("Não foi possível localizar a janela de teste")
+        window = None
+        try:
+            for index in range(count.value):
+                name = ctypes.c_char_p()
+                if x.XFetchName(display, children[index], ctypes.byref(name)) and name.value:
+                    title = name.value.decode(errors="replace"); x.XFree(name)
+                    if "minecraft" in title.lower(): window = children[index]; break
+        finally:
+            if children: x.XFree(children)
+        if not window: raise RuntimeError("Janela do Minecraft não encontrada no Xvfb")
+        x.XSetInputFocus(display, window, 2, 0); x.XFlush(display)
+        def press(symbol):
+            code = x.XKeysymToKeycode(display, x.XStringToKeysym(symbol.encode()))
+            if not code: raise RuntimeError("Tecla indisponível: " + symbol)
+            xt.XTestFakeKeyEvent(display, code, 1, 0); xt.XTestFakeKeyEvent(display, code, 0, 0); x.XFlush(display)
+            time.sleep(.05)
+        if key: press(key)
+        if text:
+            press("t"); time.sleep(.4)
+            for char in text: press("slash" if char == "/" else "space" if char == " " else char)
+            press("Return")
+    finally: x.XCloseDisplay(display)
 
 BOT = r'''const readline = require("node:readline");
 const mineflayer = require("mineflayer");
-const bot = mineflayer.createBot({host:"127.0.0.1",port:26180,version:"1.21.1",username:"BmcVipLab",auth:"offline",viewDistance:"tiny"});
+const bot = mineflayer.createBot({host:"127.0.0.1",port:26180,version:"1.21.1",username:process.env.BMC_PLAYER || "BmcVipLab",auth:"offline",viewDistance:"tiny"});
 const input = readline.createInterface({input:process.stdin});
 input.on("line", line => { if (line === "sair") { bot.quit(); input.close(); }
   else if (line === "__fechar__") { if (bot.currentWindow) bot.closeWindow(bot.currentWindow); }
@@ -89,6 +210,9 @@ def inside(lab):
         raise RuntimeError("A rede do laboratório não está isolada")
     cobblemon = (lab / "mods" / COBBLEMON.name).is_file()
     ftb = (lab / "ftb-test").exists()
+    backpack = (lab / "backpack-test").exists()
+    activities = (lab / "activities-test").exists()
+    client_test = (lab / "client-test").exists()
     (lab / "home").mkdir(exist_ok=True)
     (lab / "tmp").mkdir(exist_ok=True)
     (lab / "eula.txt").write_text("eula=true\n")
@@ -101,7 +225,7 @@ def inside(lab):
     (lab / "bot.cjs").write_text(BOT)
     server_log, bot_log = lab / "console.log", lab / "bot.log"
     cp = (lab / "runtime/classpath.txt").read_text().strip()
-    server = player = None
+    server = player = player2 = client = xvfb = client_output = None
     with server_log.open("w", buffering=1) as output, bot_log.open("w", buffering=1) as bot_output:
         try:
             def launch():
@@ -121,6 +245,13 @@ def inside(lab):
             config["permissions"]["restrictVipDefaults"] = True
             config.setdefault("teleport-menus", {})["enabled"] = False
             config_path.write_text(json.dumps(config))
+            if backpack:
+                mission_config = json.loads(MISSIONS.read_text())
+                for mission in mission_config["fixed"]:
+                    if mission.get("id") == "insignia_planta": mission["requires"] = []
+                target = lab / "config/bigminecraftaddons/missions.json"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(json.dumps(mission_config, ensure_ascii=False))
             if ftb:
                 (lab / "world/serverconfig/bigbanggyms-vip-chunks.json").write_text('{"enabled":true}')
                 ftb_config = lab / "config/ftbchunks-world.snbt"
@@ -142,7 +273,7 @@ def inside(lab):
                 print(">", line, flush=True)
                 server.stdin.write(line + "\n")
                 server.stdin.flush()
-                wait(server_log, expected, pos, 30, server)
+                return wait(server_log, expected, pos, 30, server)
 
             command("lp creategroup bmc_vip_mare_v1", "was successfully created")
             command("lp creategroup bmc_vip_farol_v1", "was successfully created")
@@ -168,10 +299,10 @@ def inside(lab):
             command("lp group default permission set bigbangessentials.teleport.home.list true", "Set bigbangessentials.teleport.home.list")
             command("lp group default permission set bigbangessentials.home.5 true", "Set bigbangessentials.home.5")
 
-            def connect():
+            def connect(name=PLAYER):
                 pos = nlines(bot_log)
                 bot = subprocess.Popen(["node", str(lab / "bot.cjs")], cwd=lab, stdin=subprocess.PIPE,
-                    stdout=bot_output, stderr=subprocess.STDOUT, text=True, env={**os.environ, "NODE_PATH": BOT_MODULES})
+                    stdout=bot_output, stderr=subprocess.STDOUT, text=True, env={**os.environ, "NODE_PATH": BOT_MODULES, "BMC_PLAYER": name})
                 wait(bot_log, "JOGADOR_LOGIN" if cobblemon else "JOGADOR_PRONTO", pos, 60, bot)
                 return bot
 
@@ -186,7 +317,134 @@ def inside(lab):
                 last_chat = time.monotonic()
                 return wait(bot_log, expected, pos, 20, player)
 
+            if client_test:
+                from PIL import ImageGrab
+                client_dir = lab / "client"
+                (client_dir / "mods").mkdir(parents=True)
+                for name in ("fabric-api-0.116.19-1.21.1.jar", COBBLEMON.name):
+                    shutil.copyfile(lab / "mods" / name, client_dir / "mods" / name)
+                (client_dir / "options.txt").write_text("version:3955\nlang:pt_br\nguiScale:2\nrenderDistance:3\nmaxFps:20\nskipMultiplayerWarning:true\nonboardAccessibility:false\ntutorialStep:none\n")
+                read_fd, write_fd = os.pipe()
+                client_output = (lab / "client.log").open("w", buffering=1)
+                xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write_fd), "-screen", "0", "1024x768x24", "-nolisten", "tcp"],
+                    pass_fds=(write_fd,), stdout=client_output, stderr=subprocess.STDOUT)
+                os.close(write_fd)
+                ready, _, _ = select.select([read_fd], [], [], 15)
+                if not ready: raise RuntimeError("Xvfb não iniciou")
+                display = ":" + os.read(read_fd, 32).decode().strip(); os.close(read_fd)
+                env = {**os.environ, "DISPLAY": display, "LIBGL_ALWAYS_SOFTWARE": "1"}
+                pos = nlines(server_log)
+                client = subprocess.Popen(client_command(client_dir), cwd=client_dir, env=env, stdout=client_output, stderr=subprocess.STDOUT)
+                wait(server_log, f"{PLAYER} joined the game", pos, 240, client)
+                time.sleep(5)
+                ImageGrab.grab(xdisplay=display).save(lab / "client-before.png")
+                command(f"lp user {PLAYER} parent add bmc_vip_farol_v1", "inherits permissions")
+                command("lp group bmc_vip_farol_v1 permission set bigbangessentials.crafting true", "Set bigbangessentials.crafting")
+                command(f"pokegiveother {PLAYER} pikachu", "Gave")
+                time.sleep(3)
+                pos = nlines(server_log)
+                client_input(display, text="/pc")
+                wait(server_log, "opened portable Pokémon PC", pos, 30, client)
+                time.sleep(3)
+                ImageGrab.grab(xdisplay=display).save(lab / "client-pc.png")
+                client_input(display, key="Escape")
+                time.sleep(1)
+                client_input(display, text="/craft")
+                time.sleep(3)
+                ImageGrab.grab(xdisplay=display).save(lab / "client-craft.png")
+                assert json.loads((lab / "ops.json").read_text()) == []
+                print("OK: cliente Fabric real conectado sem OP; imagens do PC e bancada preservadas para inspeção.", flush=True)
+                return
             player = connect()
+            if activities:
+                wait(server_log, f"{PLAYER} joined the game", timeout=30, process=server)
+                command(f"lp user {PLAYER} parent add bmc_vip_mare_v1", "inherits permissions")
+                command(f"pokegiveother {PLAYER} pikachu", "Gave")
+                command(f"pokeeditother {PLAYER} 1 status=poison", "Edited")
+                command(f"execute as {PLAYER} run bmc_lab_league_start", "league enabled")
+                player_id = uuid.UUID(bytes=hashlib.md5(("OfflinePlayer:" + PLAYER).encode()).digest(), version=3)
+                usage = lab / "world/data/bigbangessentials/vip-usage" / f"{player_id}.json"
+                player.stdin.write("/pokeheal\n"); player.stdin.flush()
+                time.sleep(1.5)
+                assert not usage.exists() or "pokeheal" not in json.loads(usage.read_text()).get("lastSuccess", {})
+                command(f"execute as {PLAYER} run bmc_lab_league_end", "league disabled")
+                pos = nlines(server_log)
+                player.stdin.write("/pokeheal\n"); player.stdin.flush()
+                wait(server_log, "healed Pokémon team with VIP benefit", pos, 20, server)
+                assert "pokeheal" in json.loads(usage.read_text())["lastSuccess"]
+                assert json.loads((lab / "ops.json").read_text()) == []
+                print("OK: verificação ociosa com Dungeon, Safari, raids, Gyms e Addons; restrição de liga simulada.", flush=True)
+                if not backpack: return
+            if backpack:
+                wait(server_log, f"{PLAYER} joined the game", timeout=30, process=server)
+                # Advance only this disposable player to the licensed-researcher step.
+                server.stdin.write(f"bmamissions marco {PLAYER} insignia_planta\n")
+                server.stdin.flush()
+                time.sleep(1)
+                server.stdin.write(f"clear {PLAYER}\n")
+                server.stdin.flush()
+                command("say BMC_LAB_INVENTORY_CLEARED", "BMC_LAB_INVENTORY_CLEARED")
+                slots = [f"inventory.{slot}" for slot in range(27)] + ["hotbar.0", "hotbar.1"]
+                for slot in slots:
+                    command(f"item replace entity {PLAYER} {slot} with minecraft:stone", "Replaced")
+                command(f"execute as {PLAYER} run bmc_lab_visit", "researcher interaction=true")
+                inventory = command(f"data get entity {PLAYER} Inventory", "entity data")
+                assert "sophisticatedbackpacks:backpack" not in inventory, inventory
+                command(f"item replace entity {PLAYER} inventory.0 with minecraft:air", "Replaced")
+                command(f"execute as {PLAYER} run bmc_lab_visit", "researcher interaction=true")
+                inventory = command(f"data get entity {PLAYER} Inventory", "entity data")
+                assert inventory.count("sophisticatedbackpacks:backpack") == 1, inventory
+                command(f"execute as {PLAYER} run bmc_lab_visit", "researcher interaction=")
+                inventory = command(f"data get entity {PLAYER} Inventory", "entity data")
+                assert inventory.count("sophisticatedbackpacks:backpack") == 1, inventory
+                assert json.loads((lab / "ops.json").read_text()) == []
+                print("OK: mochila básica entregue uma vez ao receber licença; sem espaço não consome a licença.", flush=True)
+                return
+            if ftb and (lab / "team-test").exists():
+                pos = nlines(server_log)
+                wait(server_log, f"{PLAYER} joined the game", timeout=30, process=server)
+                player2 = connect("BmcVip2")
+                wait(server_log, "BmcVip2 joined the game", pos, timeout=30, process=server)
+                def player_command(bot, line):
+                    bot.stdin.write(line + "\n")
+                    bot.stdin.flush()
+                    time.sleep(1.5)
+                # Party command requirements inspect the player while Brigadier parses;
+                # execute-as from console does not provide that player at parse time.
+                player_command(player, "/ftbteams party create BmcEquipe")
+                player_command(player, "/ftbteams party invite BmcVip2")
+                player_command(player2, "/ftbteams party join BmcEquipe")
+                command(f"lp user {PLAYER} parent add bmc_vip_mare_v1", "inherits permissions")
+                command(f"lp user {PLAYER} parent add bmc_vip_farol_v1", "inherits permissions")
+                time.sleep(7)
+                claimed = command(f"execute as {PLAYER} at {PLAYER} run ftbchunks claim 160", "claimed 70 chunks")
+                assert "team BmcEquipe" in claimed, claimed
+                command(f"execute as {PLAYER} at {PLAYER} run ftbchunks load 160", "loaded 13 chunks")
+                command("forceload query", "13 force loaded chunks")
+                stop(player, "sair")
+                player = None
+                time.sleep(5)
+                command("forceload query", "13 force loaded chunks")
+                # This vanilla protocol bot cannot parse Cobblemon recipes indefinitely.
+                # Reconnect the remaining member before testing offline permission changes.
+                stop(player2, "sair")
+                player2 = None
+                pos = nlines(server_log)
+                player2 = connect("BmcVip2")
+                wait(server_log, "BmcVip2 joined the game", pos, timeout=30, process=server)
+                command(f"lp user {PLAYER} parent remove bmc_vip_farol_v1", "no longer inherits")
+                time.sleep(7)
+                command("forceload query", "3 force loaded chunks")
+                command(f"lp user {PLAYER} parent add bmc_vip_farol_v1", "inherits permissions")
+                time.sleep(7)
+                command("forceload query", "13 force loaded chunks")
+                stop(player2, "sair")
+                player2 = None
+                time.sleep(7)
+                command("forceload query", "no force loaded chunks")
+                assert json.loads((lab / "ops.json").read_text()) == []
+                print("OK: equipe, limite do titular offline e desligamento com equipe vazia.", flush=True)
+                return
             if ftb:
                 wait(server_log, f"{PLAYER} joined the game", timeout=30, process=server)
                 command(f"lp user {PLAYER} parent add bmc_vip_mare_v1", "inherits permissions")
@@ -343,6 +601,10 @@ def inside(lab):
             assert json.loads((lab / "ops.json").read_text()) == [], "O jogador não pode ser OP"
             print("OK: sem OP, homes, back, reparos, voo, VIPs simultâneos e cooldown persistente após reinício", flush=True)
         finally:
+            stop(client)
+            stop(xvfb)
+            if client_output: client_output.close()
+            stop(player2, "sair")
             stop(player, "sair")
             stop(server, "stop")
 
@@ -354,6 +616,10 @@ def main():
     parser.add_argument("--inside", type=Path)
     parser.add_argument("--cobblemon", action="store_true")
     parser.add_argument("--gyms-jar", type=Path)
+    parser.add_argument("--teams", action="store_true")
+    parser.add_argument("--addons-jar", type=Path)
+    parser.add_argument("--activities", action="store_true")
+    parser.add_argument("--client", action="store_true")
     args = parser.parse_args()
     if args.inside:
         inside(args.inside)
@@ -370,13 +636,28 @@ def main():
         for name in ("fabric-api-0.116.19-1.21.1.jar", "LuckPerms-Fabric-5.4.140.jar"):
             subprocess.run(["scp", "-q", REMOTE + "/mods/" + name, str(lab / "mods" / name)], check=True)
         shutil.copyfile(args.jar, lab / "mods" / args.jar.name)
-        if args.cobblemon or args.gyms_jar:
+        if args.cobblemon or args.gyms_jar or args.addons_jar or args.client:
             shutil.copyfile(COBBLEMON, lab / "mods" / COBBLEMON.name)
+        if args.client: (lab / "client-test").touch()
+        if args.addons_jar:
+            if not args.addons_jar.is_file(): raise RuntimeError("JAR do Addons não encontrado")
+            (lab / "backpack-test").touch()
+            if args.activities: (lab / "activities-test").touch()
+            shutil.copyfile(args.addons_jar, lab / "mods" / args.addons_jar.name)
+            for name in BACKPACK_MODS: shutil.copyfile(GAME_MODS / name, lab / "mods" / name)
+            make_lab_mod(lab, args.addons_jar)
         if args.gyms_jar:
             if not args.gyms_jar.is_file(): raise RuntimeError("JAR do Gyms não encontrado")
             (lab / "ftb-test").touch()
+            if args.teams: (lab / "team-test").touch()
             shutil.copyfile(args.gyms_jar, lab / "mods" / args.gyms_jar.name)
             for name in FTB_MODS: shutil.copyfile(GAME_MODS / name, lab / "mods" / name)
+        if args.activities:
+            if not args.addons_jar or not args.gyms_jar: raise RuntimeError("Atividades exigem Addons e Gyms")
+            for name in ("bigbangsafari-0.1.2.jar", "bigbangdungeon-1.7.4.jar",
+                    "cobblemonraiddens-fabric-0.14.6-1.21.1.jar", "geckolib-fabric-1.21.1-4.9.6.jar",
+                    "asymmetricbattles-fabric-1.5.5-1.21.1.jar", "bigbang-instances-1.0.0.jar"):
+                subprocess.run(["scp", "-q", REMOTE + "/mods/" + name, str(lab / "mods" / name)], check=True)
         child = subprocess.Popen(["unshare", "--user", "--map-root-user", "--net", "sh", "-c",
             'ip link set lo up && exec "$@"', "sh", sys.executable, "-u", "-B", str(Path(__file__).resolve()),
             "--inside", str(lab)], start_new_session=True)
@@ -393,7 +674,7 @@ def main():
                 try: os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError: pass
                 child.wait(timeout=10)
-        for filename in ("console.log", "bot.log"):
+        for filename in ("console.log", "bot.log", "client.log", "client-before.png", "client-pc.png", "client-craft.png"):
             if (lab / filename).exists(): shutil.copyfile(lab / filename, args.out / filename)
         # Do not remove a directory still used by a process or containing mount points.
         def lab_users():
