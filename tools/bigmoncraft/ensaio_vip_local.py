@@ -185,6 +185,23 @@ def nlines(path):
     return len(path.read_text(errors="replace").splitlines()) if path.exists() else 0
 
 
+def assess_matrix(record):
+    """Distinguish permission errors from legitimate cooldown/action errors."""
+    chat = " ".join(record.get("chat", [])).casefold()
+    denied = any(x in chat for x in ("unknown or incomplete command", "unknown command",
+        "comando desconhecido", "comando incompleto", "sem permissão", "não tem permissão",
+        "don't have permission", "do not have permission", "permission denied"))
+    if denied:
+        observed = "negado"
+    elif record.get("screen_opened") or chat:
+        observed = "liberado"
+    else:
+        observed = "indeterminado"
+    expected = "liberado" if record["expected_allowed"] else "negado"
+    return {**record, "denied_message": denied, "observed": observed,
+            "result": "ok" if observed == expected else "revisar"}
+
+
 def stop(proc, command=None):
     if proc is None or proc.poll() is not None:
         return
@@ -374,7 +391,6 @@ def inside(lab):
                             client_lines = (lab / "client.log").read_text(errors="replace").splitlines()[before_client:]
                             server_lines = server_log.read_text(errors="replace").splitlines()[before_server:]
                             chat = [line.split("[CHAT]", 1)[-1].strip() for line in client_lines if "[CHAT]" in line]
-                            denied = any(any(marker in line.lower() for marker in ("unknown or incomplete command", "unknown command", "comando desconhecido", "comando incompleto", "sem permissão", "não tem permissão")) or "permiss" in line.lower() and "not" in line.lower() for line in chat)
                             opened_pc = any("opened portable Pokémon PC" in line for line in server_lines)
                             expected = action in allowed[group]
                             screen = ImageGrab.grab(xdisplay=display) if action in stations or action == "pc" else None
@@ -384,11 +400,13 @@ def inside(lab):
                                 screen.save(lab / f"matrix-{group}-{action}.png")
                                 client_input(display, key="Escape")
                                 time.sleep(.2)
-                            matrix.append({"group": group, "command": action, "expected_allowed": expected,
-                                "denied_message": denied, "screen_opened": opened, "screen_change": round(change, 1), "chat": chat[-3:]})
+                            matrix.append(assess_matrix({"group": group, "command": action, "expected_allowed": expected,
+                                "screen_opened": opened, "screen_change": round(change, 1), "chat": chat[-3:]}))
                             (lab / "matrix.json").write_text(json.dumps(matrix, ensure_ascii=False, indent=2))
                             print(f"MATRIZ {group:7} /{action:12} esperado={'sim' if expected else 'não'} chat={chat[-1:]}", flush=True)
                     assert json.loads((lab / "ops.json").read_text()) == []
+                    failures = [entry for entry in matrix if entry["result"] != "ok"]
+                    if failures: raise RuntimeError("Comandos que precisam de revisão: " + str(failures))
                     print("OK: bateria de comandos concluída com jogador sem OP; conferir matriz e telas.", flush=True)
                     return
                 command(f"lp user {PLAYER} parent add bmc_vip_farol_v1", "inherits permissions")
