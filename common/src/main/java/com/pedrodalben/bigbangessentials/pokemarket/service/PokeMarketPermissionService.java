@@ -34,13 +34,18 @@ public final class PokeMarketPermissionService {
             return -1; // Unlimited
         }
 
+        int base = ConfigManager.getPokeMarketMaxActiveListings();
         for (int i = 500; i >= 1; i--) {
             if (PermissionAPI.hasPermission(playerUuid, "bigbangessentials.pokemarket.limit." + i)
                 || PermissionAPI.hasPermission(playerUuid, "pokemarket.limit." + i)) {
-                return i;
+                base = i;
+                break;
             }
         }
-
-        return ConfigManager.getPokeMarketMaxActiveListings();
+        if (base < 0) return base;
+        int extra = PermissionAPI.hasExactPermission(playerUuid, "bigbangessentials.pokemarket.extra.10") ? 10
+            : PermissionAPI.hasExactPermission(playerUuid, "bigbangessentials.pokemarket.extra.5") ? 5
+            : PermissionAPI.hasExactPermission(playerUuid, "bigbangessentials.pokemarket.extra.2") ? 2 : 0;
+        return (int) Math.min(Integer.MAX_VALUE, (long) base + extra);
     }
 }

@@ -37,6 +37,7 @@ public class InventoryViewCommands {
     private static final Logger LOGGER = LoggerFactory.getLogger(InventoryViewCommands.class);
     private static final String ENDER_CHEST_VIEW_PERMISSION = "bigbangessentials.enderchest";
     private static final String ENDER_CHEST_EDIT_PERMISSION = "bigbangessentials.enderchest.edit";
+    private static final String ENDER_CHEST_SELF_PERMISSION = "bigbangessentials.enderchest.self";
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         // /invsee <player> - View inventory (read-only)
@@ -119,6 +120,11 @@ public class InventoryViewCommands {
         return PermissionAPI.hasExactPermission(playerId, editable ? ENDER_CHEST_EDIT_PERMISSION : ENDER_CHEST_VIEW_PERMISSION);
     }
 
+    static boolean hasOwnEnderChestPermission(java.util.UUID playerId) {
+        return PermissionAPI.hasExactPermission(playerId, ENDER_CHEST_SELF_PERMISSION)
+            || PermissionAPI.hasExactPermission(playerId, ENDER_CHEST_VIEW_PERMISSION);
+    }
+
     /**
      * View another player's inventory
      */
@@ -148,6 +154,10 @@ public class InventoryViewCommands {
 
     private static int openOwnEnderChest(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer viewer = ctx.getSource().getPlayerOrException();
+        if (!hasOwnEnderChestPermission(viewer.getUUID())) {
+            ctx.getSource().sendFailure(MessageUtil.error("Você não tem permissão para abrir seu baú do End por comando."));
+            return 0;
+        }
         openOwnEnderChest(viewer);
         viewer.sendSystemMessage(MessageUtil.success("Opening your ender chest"));
         return 1;
@@ -168,9 +178,7 @@ public class InventoryViewCommands {
         ServerPlayer target = EntityArgument.getPlayer(ctx, "target");
 
         if (viewer.getUUID().equals(target.getUUID())) {
-            openOwnEnderChest(viewer);
-            viewer.sendSystemMessage(MessageUtil.success("Opening your ender chest"));
-            return 1;
+            return openOwnEnderChest(ctx);
         }
 
         if (!hasEnderChestPermission(ctx.getSource(), false)) {

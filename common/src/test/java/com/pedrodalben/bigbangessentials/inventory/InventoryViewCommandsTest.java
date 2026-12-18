@@ -50,6 +50,18 @@ class InventoryViewCommandsTest {
     }
 
     @Test
+    void ownEnderChestPermissionDoesNotGrantAccessToOtherPlayers() {
+        UUID playerId = UUID.randomUUID();
+        try (MockedStatic<PermissionAPI> permissions = Mockito.mockStatic(PermissionAPI.class)) {
+            assertFalse(InventoryViewCommands.hasOwnEnderChestPermission(playerId));
+            permissions.when(() -> PermissionAPI.hasExactPermission(playerId, "bigbangessentials.enderchest.self")).thenReturn(true);
+            assertTrue(InventoryViewCommands.hasOwnEnderChestPermission(playerId));
+            assertFalse(InventoryViewCommands.hasEnderChestPermission(playerId, false));
+            assertFalse(InventoryViewCommands.hasEnderChestPermission(playerId, true));
+        }
+    }
+
+    @Test
     void enderChestCommandsRequireTheirExactCanonicalPermissions() {
         UUID playerId = UUID.randomUUID();
 

@@ -247,6 +247,9 @@ public class PermissionRegistry {
         register("bigbangessentials.pokemarket.history", "View PokéMarket history", PermissionCategory.ECONOMY, true);
         register("bigbangessentials.pokemarket.notifications", "View PokéMarket notifications", PermissionCategory.ECONOMY, true);
         register("bigbangessentials.pokemarket.limit.unlimited", "Unlimited active PokéMarket listings", PermissionCategory.ECONOMY, false);
+        register("bigbangessentials.pokemarket.extra.2", "Two extra active PokéMarket listings", PermissionCategory.ECONOMY, false);
+        register("bigbangessentials.pokemarket.extra.5", "Five extra active PokéMarket listings", PermissionCategory.ECONOMY, false);
+        register("bigbangessentials.pokemarket.extra.10", "Ten extra active PokéMarket listings", PermissionCategory.ECONOMY, false);
         register("bigbangessentials.pokemarket.admin", "PokéMarket administration", PermissionCategory.ECONOMY, false);
         register("bigbangessentials.pokemarket.admin.health", "View PokéMarket health", PermissionCategory.ECONOMY, false);
         register("bigbangessentials.pokemarket.admin.inspect", "Inspect PokéMarket records", PermissionCategory.ECONOMY, false);
@@ -467,6 +470,7 @@ public class PermissionRegistry {
         register("bigbangessentials.invsee", "View other players' inventories", PermissionCategory.ITEMS, false);
         register("bigbangessentials.invsee.edit", "Edit other players' inventories", PermissionCategory.ITEMS, false);
         register("bigbangessentials.enderchest", "View other players' ender chests", PermissionCategory.ITEMS, false);
+        register("bigbangessentials.enderchest.self", "Open own ender chest", PermissionCategory.ITEMS, false);
         register("bigbangessentials.enderchest.edit", "Edit other players' ender chests", PermissionCategory.ITEMS, false);
 
         // Chat system
