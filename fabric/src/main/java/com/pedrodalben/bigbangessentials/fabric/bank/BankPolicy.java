@@ -6,6 +6,7 @@ import com.pedrodalben.bigbangessentials.api.economy.Money;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -66,6 +67,11 @@ record BankPolicy(boolean enabled, BigDecimal rate, long minimum, long maximum, 
         if (rate.signum() <= 0 || minimum < 1 || maximum < minimum || daily < maximum) {
             throw new IllegalArgumentException("Cotação ou limites inválidos");
         }
+    }
+
+    long available(BigInteger balance, long usedToday) {
+        long remaining = Math.max(0, daily - usedToday);
+        return balance.max(BigInteger.ZERO).min(BigInteger.valueOf(Math.min(maximum, remaining))).longValueExact();
     }
 
     Quote quote(UUID player, long amount, int scale, BigDecimal maxCoins, Instant now) {

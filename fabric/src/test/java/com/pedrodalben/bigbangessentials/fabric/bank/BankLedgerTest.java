@@ -53,6 +53,16 @@ class BankLedgerTest {
     }
 
     @Test
+    void exchangeLimitUsesTheLowestOfBalanceTransactionLimitAndRemainingDailyQuota() {
+        var policy = new BankPolicy(true, BigDecimal.ONE, 1, 100, 300);
+        assertEquals(0, policy.available(BigInteger.ZERO, 0));
+        assertEquals(3, policy.available(BigInteger.valueOf(3), 0));
+        assertEquals(100, policy.available(BigInteger.TEN.pow(30), 0));
+        assertEquals(5, policy.available(BigInteger.valueOf(80), 295));
+        assertEquals(0, policy.available(BigInteger.valueOf(80), 300));
+    }
+
+    @Test
     void concurrentConfirmationsCreateExactlyOneReservationAndDayIsScopedByUuid() throws Exception {
         try (var db = new BankLedger(temp.resolve("bank.sqlite")); var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var player = UUID.randomUUID();

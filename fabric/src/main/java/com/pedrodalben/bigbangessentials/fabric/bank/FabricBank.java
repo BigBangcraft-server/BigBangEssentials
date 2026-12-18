@@ -173,19 +173,57 @@ public final class FabricBank {
         return canTrade() && allowed(player, USE) && allowed(player, EXCHANGE) && online(player);
     }
 
-    void open(ServerPlayer player) {
+    private BigInteger balance(ServerPlayer player) {
+        if (provider == null) return null;
+        try {
+            return provider.balance(player);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            LOGGER.warn("Banco: consulta de saldo falhou para {}.", player.getUUID(), error);
+            return null;
+        }
+    }
+
+    private void withAccount(ServerPlayer player, java.util.function.BiConsumer<BankLedger.Account, BigInteger> action) {
         UUID account = player.getUUID();
+        var origin = player.containerMenu;
+        String phoneSession = BankPhone.currentSession(player);
         read(player.createCommandSourceStack(), () -> ledger.account(account, BankPolicy.day(Instant.now())), info -> {
-            if (!online(player) || !allowed(player, USE)) return;
-            String balance = "Indisponível";
-            if (provider != null) {
-                try {
-                    balance = provider.balance(player).toString();
-                } catch (ReflectiveOperationException | RuntimeException error) {
-                    LOGGER.warn("Banco: consulta de saldo falhou para {}.", account, error);
-                }
+            if (current(player.server) == this && online(player) && allowed(player, USE) && player.containerMenu == origin
+                    && java.util.Objects.equals(phoneSession, BankPhone.currentSession(player))) {
+                action.accept(info, balance(player));
             }
-            BankMenus.home(this, player, policy, info, balance, canTrade(player));
+        });
+    }
+
+    void open(ServerPlayer player) {
+        withAccount(player, (info, balance) -> showHome(player, info, balance));
+    }
+
+    private void showHome(ServerPlayer player, BankLedger.Account info, BigInteger balance) {
+        var origin = player.containerMenu;
+        String phoneSession = BankPhone.currentSession(player);
+        var economy = com.pedrodalben.bigbangessentials.economy.managers.EconomyManager.getInstance();
+        var coins = economy.isEnabled() ? economy.getBalanceAsync(player.getUUID())
+                : java.util.concurrent.CompletableFuture.<java.math.BigDecimal>failedFuture(
+                        new IllegalStateException("Economia indisponível"));
+        coins.whenComplete((value, error) -> player.server.execute(() -> {
+            if (current(player.server) == this && online(player) && allowed(player, USE) && player.containerMenu == origin
+                    && java.util.Objects.equals(phoneSession, BankPhone.currentSession(player))) {
+                BankMenus.home(this, player, policy, info, balance,
+                        error == null && value != null ? value.toPlainString() : "Indisponível", canTrade(player));
+            }
+        }));
+    }
+
+    void chooseAmount(ServerPlayer player) {
+        withAccount(player, (info, balance) -> {
+            if (!canTrade(player) || balance == null || info.pending() != null
+                    || policy.available(balance, info.used()) < policy.minimum()) {
+                showHome(player, info, balance);
+                return;
+            }
+            BankMenus.amount(this, player, policy.minimum(), policy.available(balance, info.used()), balance,
+                    policy.minimum());
         });
     }
 
@@ -194,13 +232,28 @@ public final class FabricBank {
             tell(player, "Câmbio indisponível para sua conta.");
             return;
         }
-        var now = Instant.now();
-        try {
-            BankMenus.quote(this, player, policy.quote(player.getUUID(), amount, ConfigManager.getEconomyCurrencyScale(),
-                    ConfigManager.getInstance().getMaxEconomyAmount(), now));
-        } catch (IllegalArgumentException error) {
-            tell(player, error.getMessage());
-        }
+        withAccount(player, (info, balance) -> {
+            if (!canTrade(player)) return;
+            if (balance == null || balance.compareTo(BigInteger.valueOf(amount)) < 0) {
+                tell(player, balance == null ? "Saldo em CobbleDollars indisponível."
+                        : "Saldo insuficiente. Você tem " + balance + " CobbleDollars.");
+                return;
+            }
+            if (info.pending() != null) {
+                tell(player, "Acompanhe a troca em andamento pelo recibo do Banco.");
+                return;
+            }
+            if (amount > policy.available(balance, info.used())) {
+                tell(player, "Você pode trocar até " + policy.available(balance, info.used()) + " CD agora.");
+                return;
+            }
+            try {
+                BankMenus.quote(this, player, policy.quote(player.getUUID(), amount, ConfigManager.getEconomyCurrencyScale(),
+                        ConfigManager.getInstance().getMaxEconomyAmount(), Instant.now()));
+            } catch (IllegalArgumentException error) {
+                tell(player, error.getMessage());
+            }
+        });
     }
 
     void history(ServerPlayer player, int page) {

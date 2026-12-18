@@ -102,14 +102,18 @@ final class BankPhone {
 
     private record PendingReceipt(UUID transaction, String session) {}
 
-    static void watchReceipt(ServerPlayer player, UUID transaction) {
+    static String currentSession(ServerPlayer player) {
         try {
-            String session = (String) Class.forName("com.pedrodalben.bigminecraftaddons.phone.PhoneMenus")
+            return (String) Class.forName("com.pedrodalben.bigminecraftaddons.phone.PhoneMenus")
                     .getMethod("currentSessionId", ServerPlayer.class).invoke(null, player);
-            if (session != null) PENDING_RECEIPTS.put(player.getUUID(), new PendingReceipt(transaction, session));
         } catch (ReflectiveOperationException | LinkageError error) {
-            LOGGER.debug("O celular instalado não acompanha recibos assíncronos.", error);
+            return null;
         }
+    }
+
+    static void watchReceipt(ServerPlayer player, UUID transaction) {
+        String session = currentSession(player);
+        if (session != null) PENDING_RECEIPTS.put(player.getUUID(), new PendingReceipt(transaction, session));
     }
 
     static void showReceiptIfCurrent(FabricBank bank, ServerPlayer player, BankLedger.Entry entry) {
@@ -149,7 +153,7 @@ final class BankPhone {
         }
     }
 
-    static boolean openAmountForm(FabricBank bank, ServerPlayer player, BankPolicy policy) {
+    static boolean openAmountForm(FabricBank bank, ServerPlayer player, long minimum, long maximum, java.math.BigInteger balance) {
         if (!FabricLoader.getInstance().isModLoaded("bigminecraftaddons")) return false;
         final Method open;
         try {
@@ -160,7 +164,8 @@ final class BankPhone {
             return false;
         }
         var values = new java.util.LinkedHashMap<String, String>();
-        values.put("Limites", policy.minimum() + " a " + policy.maximum() + " CobbleDollars");
+        values.put("Seu saldo", balance + " CD");
+        values.put("Você pode trocar agora", minimum + " a " + maximum + " CD");
         var fields = Map.of("amount", "Valor (CD)");
         var callbacks = new java.util.LinkedHashMap<String, Consumer<Map<String, String>>>();
         callbacks.put("Ver cotação", submitted -> {

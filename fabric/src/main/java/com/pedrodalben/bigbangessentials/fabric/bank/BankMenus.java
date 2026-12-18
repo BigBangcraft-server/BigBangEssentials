@@ -13,6 +13,7 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -45,52 +46,63 @@ final class BankMenus extends AbstractCrateMenu {
     }
 
     static void home(FabricBank bank, ServerPlayer player, BankPolicy policy, BankLedger.Account info,
-                     String balance, boolean canTrade) {
+                     BigInteger balance, String coins, boolean canTrade) {
         var values = new LinkedHashMap<String, String>();
-        values.put("Saldo em CobbleDollars", balance);
+        String shownBalance = balance == null ? "Indisponível" : balance.toString();
+        long available = balance == null ? 0 : policy.available(balance, info.used());
+        String blocked = !canTrade ? "Indisponível para sua conta"
+                : balance == null ? "Saldo indisponível no momento"
+                : balance.signum() <= 0 ? "Você ainda não tem CobbleDollars"
+                : balance.compareTo(BigInteger.valueOf(policy.minimum())) < 0
+                        ? "Você precisa de pelo menos " + policy.minimum() + " CD"
+                        : "Limite restante hoje abaixo do mínimo de " + policy.minimum() + " CD";
+        values.put("Saldo em coins", coins);
+        values.put("Saldo em CobbleDollars", shownBalance);
         values.put("Cotação", "1 CobbleDollar → " + policy.rate().toPlainString() + " coins");
         values.put("Limite restante hoje", Math.max(0, policy.daily() - info.used()) + " CD");
         var actions = new LinkedHashMap<String, Runnable>();
         if (info.pending() != null) {
             var pending = info.pending();
             actions.put("Recibo · " + pending.state().label, () -> receipt(bank, player, pending));
-        } else if (canTrade) {
-            actions.put("Escolher valor", () -> amount(bank, player, policy, policy.minimum()));
+        } else if (canTrade && available >= policy.minimum()) {
+            actions.put("Escolher valor", () -> bank.chooseAmount(player));
         } else {
-            values.put("Câmbio", "Indisponível para sua conta");
+            values.put("Câmbio", blocked);
         }
         actions.put("Histórico de trocas", () -> bank.history(player, 0));
         if (BankPhone.open(bank, player, "Banco", values, actions)) return;
         show(player, "Banco · CobbleDollars → coins", menu -> {
             menu.icon(10, Items.GOLD_INGOT, "§6Cotação", "1 CobbleDollar → " + policy.rate().toPlainString() + " coins",
-                    "Saldo em CobbleDollars: " + balance,
+                    "Saldo em coins: " + coins,
+                    "Saldo em CobbleDollars: " + shownBalance,
                     "Limite restante hoje: " + Math.max(0, policy.daily() - info.used()) + " CD (São Paulo)");
             menu.button(16, Items.WRITABLE_BOOK, "§bHistórico de trocas", p -> bank.history(p, 0));
             if (info.pending() != null) {
                 var pending = info.pending();
                 menu.button(13, Items.PAPER, "§e" + pending.state().label, p -> receipt(bank, p, pending),
                         "Recibo: " + pending.id());
-            } else if (canTrade) {
-                menu.button(13, Items.EMERALD, "§aEscolher valor", p -> amount(bank, p, policy, policy.minimum()),
-                        "De " + policy.minimum() + " a " + policy.maximum() + " CobbleDollars");
+            } else if (canTrade && available >= policy.minimum()) {
+                menu.button(13, Items.EMERALD, "§aEscolher valor", bank::chooseAmount,
+                        "De " + policy.minimum() + " a " + available + " CobbleDollars");
             } else {
-                menu.icon(13, Items.BARRIER, "§cCâmbio indisponível");
+                menu.icon(13, Items.BARRIER, "§cTroca indisponível", blocked);
             }
         });
     }
 
-    private static void amount(FabricBank bank, ServerPlayer player, BankPolicy policy, long amount) {
+    static void amount(FabricBank bank, ServerPlayer player, long minimum, long maximum, BigInteger balance, long amount) {
         var values = new LinkedHashMap<String, String>();
         values.put("Valor para trocar", amount + " CobbleDollars");
-        values.put("Limites", policy.minimum() + " a " + policy.maximum() + " CD");
+        values.put("Seu saldo", balance + " CD");
+        values.put("Você pode trocar agora", minimum + " a " + maximum + " CD");
         var actions = new LinkedHashMap<String, Runnable>();
-        adjustPhone(actions, bank, player, policy, amount, -10);
-        adjustPhone(actions, bank, player, policy, amount, -1);
-        adjustPhone(actions, bank, player, policy, amount, 1);
-        adjustPhone(actions, bank, player, policy, amount, 10);
+        adjustPhone(actions, bank, player, minimum, maximum, balance, amount, -10);
+        adjustPhone(actions, bank, player, minimum, maximum, balance, amount, -1);
+        adjustPhone(actions, bank, player, minimum, maximum, balance, amount, 1);
+        adjustPhone(actions, bank, player, minimum, maximum, balance, amount, 10);
         actions.put("Ver cotação", () -> bank.quote(player, amount));
         actions.put("Digitar valor", () -> {
-            if (BankPhone.openAmountForm(bank, player, policy)) return;
+            if (BankPhone.openAmountForm(bank, player, minimum, maximum, balance)) return;
             BankPhone.close(player);
             player.sendSystemMessage(Component.literal("Clique para digitar /banco trocar <valor>")
                     .withStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/banco trocar "))));
@@ -98,11 +110,12 @@ final class BankMenus extends AbstractCrateMenu {
         actions.put("Voltar ao banco", () -> bank.open(player));
         if (BankPhone.open(bank, player, "Banco · Escolher valor", values, actions)) return;
         show(player, "Banco · Escolher valor", menu -> {
-            menu.icon(4, Items.GOLD_NUGGET, "§6" + amount + " CobbleDollars");
-            adjust(menu, 9, bank, policy, amount, -10);
-            adjust(menu, 11, bank, policy, amount, -1);
-            adjust(menu, 15, bank, policy, amount, 1);
-            adjust(menu, 17, bank, policy, amount, 10);
+            menu.icon(4, Items.GOLD_NUGGET, "§6" + amount + " CobbleDollars", "Seu saldo: " + balance + " CD",
+                    "Você pode trocar agora: " + minimum + " a " + maximum + " CD");
+            adjust(menu, 9, bank, minimum, maximum, balance, amount, -10);
+            adjust(menu, 11, bank, minimum, maximum, balance, amount, -1);
+            adjust(menu, 15, bank, minimum, maximum, balance, amount, 1);
+            adjust(menu, 17, bank, minimum, maximum, balance, amount, 10);
             menu.button(13, Items.EMERALD, "§aVer cotação do valor", p -> bank.quote(p, amount));
             menu.button(18, Items.ARROW, "Voltar ao banco", bank::open);
             menu.button(22, Items.NAME_TAG, "Digitar valor", p -> {
@@ -114,19 +127,19 @@ final class BankMenus extends AbstractCrateMenu {
     }
 
     private static void adjustPhone(LinkedHashMap<String, Runnable> actions, FabricBank bank, ServerPlayer player,
-                                    BankPolicy policy, long amount, int step) {
-        long available = step > 0 ? policy.maximum() - amount : amount - policy.minimum();
+                                    long minimum, long maximum, BigInteger balance, long amount, int step) {
+        long available = step > 0 ? maximum - amount : amount - minimum;
         if (available == 0) return;
         long delta = step > 0 ? Math.min(available, step) : -Math.min(available, -step);
-        actions.put((delta > 0 ? "+" : "") + delta + " CD", () -> amount(bank, player, policy, amount + delta));
+        actions.put((delta > 0 ? "+" : "") + delta + " CD", () -> amount(bank, player, minimum, maximum, balance, amount + delta));
     }
 
-    private static void adjust(BankMenus menu, int slot, FabricBank bank, BankPolicy policy, long amount, int step) {
-        long available = step > 0 ? policy.maximum() - amount : amount - policy.minimum();
+    private static void adjust(BankMenus menu, int slot, FabricBank bank, long minimum, long maximum, BigInteger balance, long amount, int step) {
+        long available = step > 0 ? maximum - amount : amount - minimum;
         if (available == 0) return;
         long delta = step > 0 ? Math.min(available, step) : -Math.min(available, -step);
         String label = (delta > 0 ? "+" : "") + delta + " CD";
-        menu.button(slot, step > 0 ? Items.LIME_DYE : Items.RED_DYE, label, p -> amount(bank, p, policy, amount + delta));
+        menu.button(slot, step > 0 ? Items.LIME_DYE : Items.RED_DYE, label, p -> amount(bank, p, minimum, maximum, balance, amount + delta));
     }
 
     static void quote(FabricBank bank, ServerPlayer player, BankPolicy.Quote quote) {
