@@ -320,7 +320,8 @@ public class DirectTeleportCommands {
                 return 0;
             }
             BlockPos teleportPos = hit.getBlockPos().above();
-            if (!level.getBlockState(teleportPos).isAir() || !level.getBlockState(teleportPos.above()).isAir()) {
+            if (com.pedrodalben.bigbangessentials.teleportation.TeleportUtil.isGlobalSafetyEnabled()
+                    && (!level.getBlockState(teleportPos).isAir() || !level.getBlockState(teleportPos.above()).isAir())) {
                 ctx.getSource().sendFailure(MessageUtil.error("commands.bigbangessentials.teleport.misc.jumpto_failed", "Target location unsafe"));
                 return 0;
             }

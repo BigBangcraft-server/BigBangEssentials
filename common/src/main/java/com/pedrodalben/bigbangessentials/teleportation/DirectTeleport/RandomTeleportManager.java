@@ -83,6 +83,12 @@ public class RandomTeleportManager {
      * Returns a future that completes with true on success.
      */
     public CompletableFuture<Boolean> randomTeleport(ServerPlayer player, String locationName) {
+        List<String> allowedOrigins = getConfiguredWorlds();
+        if (!canUseFromWorld(player.serverLevel().dimension().location().toString(), allowedOrigins,
+                getConfigBoolean("onlyFromConfiguredWorld", false))) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§cO teleporte aleatório só está disponível no mundo principal."));
+            return CompletableFuture.completedFuture(false);
+        }
         // Cooldown check
         int cooldownSecs = getTprCooldown();
         if (cooldownSecs > 0) {
@@ -331,6 +337,11 @@ public class RandomTeleportManager {
                 return null;
             }
 
+            if (!getConfigBoolean("enableRtpSafety", true)) {
+                return new TeleportLocation(level, new BlockPos(ix, y, iz),
+                        RANDOM.nextFloat() * 360f - 180f, 0f, "RandomTeleport");
+            }
+
             // Verify 2-block clearance (feet + head)
             BlockPos feet = new BlockPos(ix, y, iz);
             if (!isSafeSpot(level, feet)) {
@@ -553,6 +564,10 @@ public class RandomTeleportManager {
         return id == null ? null : id.toString();
     }
 
+    static boolean canUseFromWorld(String currentWorld, List<String> configuredWorlds, boolean restrict) {
+        return !restrict || (configuredWorlds != null && configuredWorlds.contains(currentWorld));
+    }
+
     static String selectConfiguredWorld(String currentWorld, List<String> configuredWorlds,
                                         Set<String> loadedWorlds) {
         if (configuredWorlds == null) return currentWorld;
@@ -703,6 +718,11 @@ public class RandomTeleportManager {
             return tpr.get(key).getAsDouble();
         }
         return def;
+    }
+
+    private boolean getConfigBoolean(String key, boolean def) {
+        JsonObject tpr = getTprConfig();
+        return tpr != null && tpr.has(key) ? tpr.get(key).getAsBoolean() : def;
     }
 
     private String getConfigString(String key, String def) {

@@ -12,6 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class RandomTeleportManagerWorldConfigTest {
 
     @Test
+    void restrictedOriginsRejectNetherAndEnd() {
+        var worlds = List.of("minecraft:overworld");
+        assertTrue(RandomTeleportManager.canUseFromWorld("minecraft:overworld", worlds, true));
+        assertFalse(RandomTeleportManager.canUseFromWorld("minecraft:the_nether", worlds, true));
+        assertFalse(RandomTeleportManager.canUseFromWorld("minecraft:the_end", worlds, true));
+        assertFalse(RandomTeleportManager.canUseFromWorld("minecraft:overworld", null, true));
+        assertTrue(RandomTeleportManager.canUseFromWorld("minecraft:the_nether", worlds, false));
+    }
+
+    @Test
     void normalizesAliasesAndFullIds() {
         assertEquals("minecraft:overworld", RandomTeleportManager.normalizeWorldId(" OVERWORLD "));
         assertEquals("minecraft:the_nether", RandomTeleportManager.normalizeWorldId("nether"));
