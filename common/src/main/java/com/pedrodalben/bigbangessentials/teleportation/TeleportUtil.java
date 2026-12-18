@@ -140,7 +140,7 @@ public class TeleportUtil {
                                               boolean findSafe, int delayTicks,
                                               CompletableFuture<TeleportResult> future) {
         TeleportLocation teleportTo = location;
-        if (findSafe && !location.isSafe()) {
+        if (findSafe && isGlobalSafetyEnabled() && !location.isSafe()) {
             TeleportLocation safeLocation = location.findSafeLocation();
             if (safeLocation == null) {
                 future.complete(TeleportResult.failure("No safe teleport location found"));
@@ -153,6 +153,17 @@ public class TeleportUtil {
             scheduleDelayedTeleport(player, teleportTo, delayTicks, future);
         } else {
             executeTeleport(player, teleportTo, future);
+        }
+    }
+
+    public static boolean isGlobalSafetyEnabled() {
+        try {
+            var config = com.pedrodalben.bigbangessentials.config.ConfigManager.getInstance()
+                    .getConfig(com.pedrodalben.bigbangessentials.config.ConfigManager.MAIN_CONFIG);
+            var settings = config.getAsJsonObject("teleportation").getAsJsonObject("generalSettings");
+            return !settings.has("enableTeleportSafety") || settings.get("enableTeleportSafety").getAsBoolean();
+        } catch (RuntimeException e) {
+            return true;
         }
     }
 
