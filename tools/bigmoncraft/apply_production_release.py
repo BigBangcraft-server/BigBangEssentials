@@ -32,10 +32,14 @@ def main():
         raise RuntimeError("O backend ainda está em execução")
     configs = json.loads((stage / "config-manifest.json").read_text())
     originals = json.loads((stage / "jar-baseline.json").read_text())
+    candidates = json.loads((stage / "jar-candidate.json").read_text())
     replacements = {"bigbangessentials-fabric-1.0.2.6+build.1582.jar": "bigbangessentials-fabric-1.0.2.6+build.1583.jar",
         "bigbanggyms-0.5.1.jar": "bigbanggyms-0.5.1.jar", "big-minecraft-addons-0.8.6.jar": "big-minecraft-addons-0.8.6.jar",
         "easyvip-fabric-1.6.1.jar": "easyvip-fabric-1.6.1.jar"}
     if set(originals) != set(replacements): raise ValueError("Manifesto de JARs inesperado")
+    if set(candidates) != set(replacements.values()): raise ValueError("Manifesto de novos JARs inesperado")
+    for name, expected in candidates.items():
+        if digest((stage / name).read_bytes()) != expected: raise ValueError("JAR preparado foi alterado: " + name)
     mods = root / "mods"
     for name, expected in originals.items():
         f = mods / name
