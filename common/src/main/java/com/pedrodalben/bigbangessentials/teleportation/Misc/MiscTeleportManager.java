@@ -111,9 +111,12 @@ public class MiscTeleportManager {
         final TeleportLocation finalTargetLocation = targetLocation;
         int delayTicks = teleportDelay * 20;
         TeleportUtil.teleportPlayer(player, finalTargetLocation, delayTicks, true, teleport -> {
-            if (player.hasDisconnected()
-                || !com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.hasPermission(playerId, "bigbangessentials.teleport.back")
-                || com.pedrodalben.bigbangessentials.vip.VipActivityGuard.blocked(player)) return false;
+            if (player.hasDisconnected()) return false;
+            if (!com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.hasPermission(playerId, "bigbangessentials.teleport.back")
+                || com.pedrodalben.bigbangessentials.vip.VipActivityGuard.blocked(player)) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§cEste teleporte não está disponível agora."));
+                return false;
+            }
             return com.pedrodalben.bigbangessentials.vip.VipActionGate.cooldown(player, "back", teleport)
                 == com.pedrodalben.bigbangessentials.vip.VipActionGate.Outcome.SUCCESS;
         }).thenAccept(result -> {
@@ -128,7 +131,7 @@ public class MiscTeleportManager {
                     player.sendSystemMessage(MessageUtil.success("commands.bigbangessentials.teleport.misc.back_success"));
                 }
                 LOGGER.info("Player {} teleported back to {}", player.getName().getString(), finalTargetLocation);
-            } else {
+            } else if (!result.isSilent()) {
                 player.sendSystemMessage(MessageUtil.error("commands.bigbangessentials.teleport.misc.back_failed", result.getMessage()));
                 LOGGER.warn("Failed back teleport for {}: {}", player.getName().getString(), result.getMessage());
             }

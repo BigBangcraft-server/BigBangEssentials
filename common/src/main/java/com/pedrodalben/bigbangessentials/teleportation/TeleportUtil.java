@@ -226,7 +226,7 @@ public class TeleportUtil {
         if (future.isDone()) return;
         try {
             boolean succeeded = gate.execute(teleport);
-            if (!succeeded && !future.isDone()) future.complete(TeleportResult.failure("Teleport blocked"));
+            if (!succeeded && !future.isDone()) future.complete(TeleportResult.blocked());
         } catch (RuntimeException | LinkageError error) {
             LOGGER.error("Teleport gate failed", error);
             future.complete(TeleportResult.failure("Teleport unavailable"));
@@ -441,27 +441,32 @@ public class TeleportUtil {
         private final boolean success;
         private final String message;
         private final TeleportLocation location;
+        private final boolean silent;
         
-        private TeleportResult(boolean success, String message, TeleportLocation location) {
+        private TeleportResult(boolean success, String message, TeleportLocation location, boolean silent) {
             this.success = success;
             this.message = message;
             this.location = location;
+            this.silent = silent;
         }
         
         public static TeleportResult success(String message) {
-            return new TeleportResult(true, message, null);
+            return new TeleportResult(true, message, null, false);
         }
         
         public static TeleportResult success(String message, TeleportLocation location) {
-            return new TeleportResult(true, message, location);
+            return new TeleportResult(true, message, location, false);
         }
         
         public static TeleportResult failure(String message) {
-            return new TeleportResult(false, message, null);
+            return new TeleportResult(false, message, null, false);
         }
+
+        private static TeleportResult blocked() { return new TeleportResult(false, "Teleport blocked", null, true); }
         
         public boolean isSuccess() { return success; }
         public String getMessage() { return message; }
         public TeleportLocation getLocation() { return location; }
+        public boolean isSilent() { return silent; }
     }
 }

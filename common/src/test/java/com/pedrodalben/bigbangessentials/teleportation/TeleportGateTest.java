@@ -11,6 +11,7 @@ class TeleportGateTest {
         var blocked = new CompletableFuture<TeleportUtil.TeleportResult>();
         TeleportUtil.runGate(blocked, action -> false, () -> { called.set(true); return true; });
         assertFalse(blocked.join().isSuccess());
+        assertTrue(blocked.join().isSilent());
         assertFalse(called.get());
         var cancelled = CompletableFuture.completedFuture(TeleportUtil.TeleportResult.failure("cancelled"));
         TeleportUtil.runGate(cancelled, action -> action.getAsBoolean(), () -> { called.set(true); return true; });
