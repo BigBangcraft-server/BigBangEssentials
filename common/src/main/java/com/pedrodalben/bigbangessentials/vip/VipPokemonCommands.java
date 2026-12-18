@@ -2,6 +2,8 @@ package com.pedrodalben.bigbangessentials.vip;
 
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import com.cobblemon.mod.common.api.storage.pc.link.PCLinkManager;
+import com.cobblemon.mod.common.net.messages.client.storage.pc.OpenPCPacket;
 import com.mojang.brigadier.CommandDispatcher;
 import com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI;
 import java.io.IOException;
@@ -22,6 +24,55 @@ public final class VipPokemonCommands {
             .requires(source -> source.getPlayer() != null && PermissionAPI.hasPermission(
                 source.getPlayer().getUUID(), "bigbangessentials.pokeheal"))
             .executes(context -> heal(context.getSource())));
+        dispatcher.register(Commands.literal("pc")
+            .requires(source -> source.getPlayer() != null && PermissionAPI.hasPermission(
+                source.getPlayer().getUUID(), "bigbangessentials.pokemon.pc"))
+            .executes(context -> openPc(context.getSource())));
+    }
+
+    private static boolean pcAllowed(net.minecraft.server.level.ServerPlayer player) {
+        try {
+            return player != null && !player.hasDisconnected()
+                && PermissionAPI.hasPermission(player.getUUID(), "bigbangessentials.pokemon.pc")
+                && VipRuntime.policy(player).pcCooldownMillis() >= 0
+                && !VipActivityGuard.blocked(player);
+        } catch (RuntimeException | LinkageError error) {
+            LOG.error("Could not recheck access to portable Pokémon PC", error);
+            return false;
+        }
+    }
+
+    private static int openPc(CommandSourceStack source) {
+        var player = source.getPlayer();
+        if (!pcAllowed(player)) {
+            source.sendFailure(Component.literal("O PC portátil está indisponível durante esta atividade ou para seu plano."));
+            return 0;
+        }
+        try {
+            var policy = VipRuntime.policy(player);
+            var store = Cobblemon.INSTANCE.getStorage().getPC(player);
+            var result = VipRuntime.ledger(player.getServer()).useCooldown(player.getUUID(), "pokemon_pc",
+                System.currentTimeMillis(), policy.pcCooldownMillis(), () -> {
+                    PCLinkManager.INSTANCE.addLink(player.getUUID(), store, VipPokemonCommands::pcAllowed);
+                    try {
+                        new OpenPCPacket(store).sendToPlayer(player);
+                        return true;
+                    } catch (RuntimeException | LinkageError error) {
+                        PCLinkManager.INSTANCE.removeLink(player.getUUID());
+                        throw error;
+                    }
+                });
+            if (result.status() == VipUsageLedger.Status.COOLDOWN) {
+                long seconds = (result.remainingMillis() + 999) / 1000;
+                source.sendFailure(Component.literal("Aguarde " + seconds + " segundo(s) para abrir o PC portátil novamente."));
+                return 0;
+            }
+            return result.status() == VipUsageLedger.Status.SUCCESS ? 1 : 0;
+        } catch (IOException | RuntimeException | LinkageError error) {
+            LOG.error("Could not open VIP Pokémon PC for {}", player.getUUID(), error);
+            source.sendFailure(Component.literal("Não foi possível abrir o PC agora. Tente novamente mais tarde."));
+            return 0;
+        }
     }
 
     private static int heal(CommandSourceStack source) {
