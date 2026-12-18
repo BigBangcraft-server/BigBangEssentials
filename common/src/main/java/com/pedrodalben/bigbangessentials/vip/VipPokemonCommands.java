@@ -5,9 +5,12 @@ import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.api.storage.pc.link.PCLinkManager;
 import com.cobblemon.mod.common.net.messages.client.storage.pc.OpenPCPacket;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Map;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -20,14 +23,46 @@ public final class VipPokemonCommands {
     private VipPokemonCommands() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("pokeheal")
-            .requires(source -> source.getPlayer() != null && PermissionAPI.hasPermission(
-                source.getPlayer().getUUID(), "bigbangessentials.pokeheal"))
-            .executes(context -> heal(context.getSource())));
-        dispatcher.register(Commands.literal("pc")
-            .requires(source -> source.getPlayer() != null && PermissionAPI.hasPermission(
-                source.getPlayer().getUUID(), "bigbangessentials.pokemon.pc"))
-            .executes(context -> openPc(context.getSource())));
+        replace(dispatcher, "pokeheal", "bigbangessentials.pokeheal", VipPokemonCommands::heal);
+        replace(dispatcher, "pc", "bigbangessentials.pokemon.pc", VipPokemonCommands::openPc);
+    }
+
+    /** Register after other mods; Brigadier normally merges literals and silently keeps old requirements. */
+    private static void replace(CommandDispatcher<CommandSourceStack> dispatcher, String name, String permission,
+            java.util.function.ToIntFunction<CommandSourceStack> vipAction) {
+        var root = dispatcher.getRoot();
+        var previous = root.getChild(name);
+        LiteralArgumentBuilder<CommandSourceStack> replacement = Commands.literal(name)
+            .requires(source -> source.hasPermission(2) || source.getPlayer() != null &&
+                PermissionAPI.hasPermission(source.getPlayer().getUUID(), permission))
+            .executes(context -> {
+                if (context.getSource().hasPermission(2) && previous != null && previous.getCommand() != null)
+                    return previous.getCommand().run(context);
+                return vipAction.applyAsInt(context.getSource());
+            });
+        if (previous != null) {
+            // Keep any existing administrative subcommands, but never expose target-player operations to VIPs.
+            for (var child : previous.getChildren()) {
+                var builder = child.createBuilder().requires(source -> source.hasPermission(2) && child.canUse(source));
+                for (var grandchild : child.getChildren()) builder.then(grandchild);
+                replacement.then(builder);
+            }
+            removeLiteral(root, name);
+        }
+        dispatcher.register(replacement);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void removeLiteral(CommandNode<CommandSourceStack> root, String name) {
+        try {
+            for (String fieldName : new String[]{"children", "literals"}) {
+                var field = CommandNode.class.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                ((Map<String, ?>) field.get(root)).remove(name);
+            }
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Cannot safely replace conflicting command /" + name, error);
+        }
     }
 
     private static boolean pcAllowed(net.minecraft.server.level.ServerPlayer player) {

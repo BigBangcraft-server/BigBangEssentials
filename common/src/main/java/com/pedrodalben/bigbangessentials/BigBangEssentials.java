@@ -1251,7 +1251,6 @@ public class BigBangEssentials {
         if (com.pedrodalben.bigbangessentials.util.Platform.isModLoaded("cobblemon")) {
             registry.registerCommand("pokeheal", "Heal your Pokémon team");
             registry.registerCommand("pc", "Open your portable Pokémon PC");
-            com.pedrodalben.bigbangessentials.vip.VipPokemonCommands.register(dispatcher);
         }
 
         // ========== SERVER ADMIN COMMANDS ==========

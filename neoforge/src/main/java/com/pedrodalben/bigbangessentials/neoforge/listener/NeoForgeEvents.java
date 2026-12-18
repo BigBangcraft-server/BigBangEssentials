@@ -96,6 +96,12 @@ public class NeoForgeEvents {
         BigBangEssentials.GameEvents.onRegisterCommands(event.getDispatcher());
     }
 
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onRegisterVipCommands(RegisterCommandsEvent event) {
+        if (com.pedrodalben.bigbangessentials.util.Platform.isModLoaded("cobblemon"))
+            com.pedrodalben.bigbangessentials.vip.VipPokemonCommands.register(event.getDispatcher());
+    }
+
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         var server = event.getServer();

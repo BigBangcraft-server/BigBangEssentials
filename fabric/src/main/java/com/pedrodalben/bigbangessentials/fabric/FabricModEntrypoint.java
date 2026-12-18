@@ -57,5 +57,11 @@ public class FabricModEntrypoint implements ModInitializer {
             BigBangEssentials.GameEvents.onRegisterCommands(dispatcher);
             if (environment.includeDedicated) BankCommands.register(dispatcher);
         });
+        var vipPhase = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("bigbangessentials", "vip_after_mods");
+        CommandRegistrationCallback.EVENT.addPhaseOrdering(net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE, vipPhase);
+        CommandRegistrationCallback.EVENT.register(vipPhase, (dispatcher, registryAccess, environment) -> {
+            if (com.pedrodalben.bigbangessentials.util.Platform.isModLoaded("cobblemon"))
+                com.pedrodalben.bigbangessentials.vip.VipPokemonCommands.register(dispatcher);
+        });
     }
 }
