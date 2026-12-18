@@ -143,10 +143,10 @@ def client_input(display_name, text=None, key=None):
             code = x.XKeysymToKeycode(display, x.XStringToKeysym(symbol.encode()))
             if not code: raise RuntimeError("Tecla indisponível: " + symbol)
             xt.XTestFakeKeyEvent(display, code, 1, 0); xt.XTestFakeKeyEvent(display, code, 0, 0); x.XFlush(display)
-            time.sleep(.05)
+            time.sleep(.02)
         if key: press(key)
         if text:
-            press("t"); time.sleep(.4)
+            press("t"); time.sleep(.25)
             for char in text: press("slash" if char == "/" else "space" if char == " " else char)
             press("Return")
     finally: x.XCloseDisplay(display)
@@ -220,7 +220,7 @@ def inside(lab):
     (lab / "server.properties").write_text(
         "server-ip=127.0.0.1\nserver-port=26180\nonline-mode=false\nenable-rcon=false\n"
         "enable-query=false\nenable-status=false\nenforce-secure-profile=false\nview-distance=2\n"
-        "simulation-distance=2\nlevel-type=minecraft:flat\ngenerate-structures=false\nspawn-protection=0\n"
+        "simulation-distance=2\ndifficulty=peaceful\nlevel-type=minecraft:flat\ngenerate-structures=false\nspawn-protection=0\n"
     )
     (lab / "bot.cjs").write_text(BOT)
     server_log, bot_log = lab / "console.log", lab / "bot.log"
@@ -338,6 +338,59 @@ def inside(lab):
                 wait(server_log, f"{PLAYER} joined the game", pos, 240, client)
                 time.sleep(5)
                 ImageGrab.grab(xdisplay=display).save(lab / "client-before.png")
+                if (lab / "matrix-test").exists():
+                    from PIL import ImageChops, ImageStat
+                    manifest = Path(__file__).resolve().parent / "luckperms-vip-utilidades-preparado.console"
+                    for line in manifest.read_text().splitlines():
+                        if line.startswith("lp "):
+                            server.stdin.write(line + "\n")
+                    server.stdin.flush()
+                    time.sleep(3)
+                    command(f"pokegiveother {PLAYER} pikachu", "Gave")
+                    actions = ["craft", "nv", "hat", "feed", "pokeheal", "back", "enderchest", "anvil", "stonecutter", "pc", "repair", "fly", "smithing", "grindstone", "loom", "cartography", "homes"]
+                    stations = {"craft", "enderchest", "anvil", "stonecutter", "smithing", "grindstone", "loom", "cartography"}
+                    allowed = {
+                        "default": {"homes"},
+                        "mare": {"homes", "craft", "nv", "hat", "feed", "pokeheal", "back"},
+                        "farol": {"homes", "craft", "nv", "hat", "feed", "pokeheal", "back", "enderchest", "anvil", "stonecutter", "pc", "repair"},
+                        "aurora": set(actions)}
+                    matrix = []
+                    previous = None
+                    for group in ("default", "mare", "farol", "aurora"):
+                        if previous:
+                            command(f"lp user {PLAYER} parent remove bmc_vip_{previous}_v1", "no longer inherits")
+                        if group != "default":
+                            command(f"lp user {PLAYER} parent add bmc_vip_{group}_v1", "inherits permissions")
+                            previous = group
+                        time.sleep(1)
+                        for action in actions:
+                            if action in ("hat", "repair"):
+                                command(f"item replace entity {PLAYER} weapon.mainhand with minecraft:diamond_pickaxe[minecraft:damage=10]", "Replaced")
+                            if action == "pokeheal": command(f"pokeeditother {PLAYER} 1 status=poison", "Edited")
+                            before_screen = ImageGrab.grab(xdisplay=display).crop((280, 140, 760, 550)) if action in stations else None
+                            before_client, before_server = nlines(lab / "client.log"), nlines(server_log)
+                            client_input(display, text="/" + action)
+                            time.sleep(.7)
+                            client_lines = (lab / "client.log").read_text(errors="replace").splitlines()[before_client:]
+                            server_lines = server_log.read_text(errors="replace").splitlines()[before_server:]
+                            chat = [line.split("[CHAT]", 1)[-1].strip() for line in client_lines if "[CHAT]" in line]
+                            denied = any(any(marker in line.lower() for marker in ("unknown or incomplete command", "unknown command", "comando desconhecido", "comando incompleto", "sem permissão", "não tem permissão")) or "permiss" in line.lower() and "not" in line.lower() for line in chat)
+                            opened_pc = any("opened portable Pokémon PC" in line for line in server_lines)
+                            expected = action in allowed[group]
+                            screen = ImageGrab.grab(xdisplay=display) if action in stations or action == "pc" else None
+                            change = sum(ImageStat.Stat(ImageChops.difference(before_screen, screen.crop((280, 140, 760, 550)))).mean) / 3 if before_screen else 0
+                            opened = change > 12 if action in stations else opened_pc
+                            if opened:
+                                screen.save(lab / f"matrix-{group}-{action}.png")
+                                client_input(display, key="Escape")
+                                time.sleep(.2)
+                            matrix.append({"group": group, "command": action, "expected_allowed": expected,
+                                "denied_message": denied, "screen_opened": opened, "screen_change": round(change, 1), "chat": chat[-3:]})
+                            (lab / "matrix.json").write_text(json.dumps(matrix, ensure_ascii=False, indent=2))
+                            print(f"MATRIZ {group:7} /{action:12} esperado={'sim' if expected else 'não'} chat={chat[-1:]}", flush=True)
+                    assert json.loads((lab / "ops.json").read_text()) == []
+                    print("OK: bateria de comandos concluída com jogador sem OP; conferir matriz e telas.", flush=True)
+                    return
                 command(f"lp user {PLAYER} parent add bmc_vip_farol_v1", "inherits permissions")
                 command("lp group bmc_vip_farol_v1 permission set bigbangessentials.crafting true", "Set bigbangessentials.crafting")
                 command(f"pokegiveother {PLAYER} pikachu", "Gave")
@@ -620,6 +673,7 @@ def main():
     parser.add_argument("--addons-jar", type=Path)
     parser.add_argument("--activities", action="store_true")
     parser.add_argument("--client", action="store_true")
+    parser.add_argument("--matrix", action="store_true")
     args = parser.parse_args()
     if args.inside:
         inside(args.inside)
@@ -639,6 +693,9 @@ def main():
         if args.cobblemon or args.gyms_jar or args.addons_jar or args.client:
             shutil.copyfile(COBBLEMON, lab / "mods" / COBBLEMON.name)
         if args.client: (lab / "client-test").touch()
+        if args.matrix:
+            if not args.client: raise RuntimeError("--matrix exige --client")
+            (lab / "matrix-test").touch()
         if args.addons_jar:
             if not args.addons_jar.is_file(): raise RuntimeError("JAR do Addons não encontrado")
             (lab / "backpack-test").touch()
@@ -676,6 +733,8 @@ def main():
                 child.wait(timeout=10)
         for filename in ("console.log", "bot.log", "client.log", "client-before.png", "client-pc.png", "client-craft.png"):
             if (lab / filename).exists(): shutil.copyfile(lab / filename, args.out / filename)
+        for artifact in [lab / "matrix.json", *lab.glob("matrix-*.png")]:
+            if artifact.is_file(): shutil.copyfile(artifact, args.out / artifact.name)
         # Do not remove a directory still used by a process or containing mount points.
         def lab_users():
             result = []
