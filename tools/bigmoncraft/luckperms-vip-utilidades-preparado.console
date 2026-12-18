@@ -1,0 +1,40 @@
+# Preparado para homologação; NÃO aplicado em produção.
+# Aplicar somente depois de instalar a build validada e preservar os nós já existentes.
+# Essentials: habilitar permissions.restrictVipDefaults no config antes de aplicar.
+# NÃO negar esses nós em default: o teste h mostrou que a negativa herdada bloqueia o VIP.
+lp group bmc_vip_mare_v1 permission set bigbangessentials.crafting true
+lp group bmc_vip_mare_v1 permission set bigbangessentials.nightvision true
+lp group bmc_vip_mare_v1 permission set bigbangessentials.hat true
+lp group bmc_vip_mare_v1 permission set bigbangessentials.feed true
+lp group bmc_vip_mare_v1 permission set bigbangessentials.pokeheal true
+lp group bmc_vip_mare_v1 permission set bigbangessentials.teleport.back true
+lp group bmc_vip_mare_v1 permission set bigbangessentials.pokemarket.extra.2 true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.crafting true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.nightvision true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.hat true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.feed true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.pokeheal true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.teleport.back true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.enderchest.self true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.anvil true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.stonecutting true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.pokemon.pc true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.item.repair true
+lp group bmc_vip_farol_v1 permission set bigbangessentials.pokemarket.extra.5 true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.crafting true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.nightvision true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.hat true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.feed true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.pokeheal true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.teleport.back true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.enderchest.self true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.anvil true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.stonecutting true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.pokemon.pc true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.item.repair true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.pokemarket.extra.10 true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.fly true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.smithing true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.grindstone true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.loom true
+lp group bmc_vip_aurora_v1 permission set bigbangessentials.cartography true
