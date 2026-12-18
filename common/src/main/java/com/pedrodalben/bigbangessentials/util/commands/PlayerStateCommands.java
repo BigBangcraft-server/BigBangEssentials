@@ -724,11 +724,16 @@ public class PlayerStateCommands {
         if (target == null) return 0;
 
         boolean newState = enable != null ? enable : !target.hasEffect(MobEffects.NIGHT_VISION);
-        if (newState) {
+        boolean self = !isOtherTarget(src, target);
+        if (newState && self) {
+            if (!com.pedrodalben.bigbangessentials.vip.VipNightVision.enable(target)) return 0;
+        } else if (newState) {
             // Apply night vision effect with long duration (20000000 ticks) and amplifier 0
             target.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 20000000, 0, false, false));
         } else {
-            target.removeEffect(MobEffects.NIGHT_VISION);
+            if (!self || !com.pedrodalben.bigbangessentials.vip.VipNightVision.disable(target)) {
+                target.removeEffect(MobEffects.NIGHT_VISION);
+            }
         }
 
         String state = newState ? "§aenabled" : "§cdisabled";

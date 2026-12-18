@@ -25,6 +25,7 @@ public class FabricEvents {
         // Server Tick Event (Task Scheduler + Kit Menu Refresh + RankUp Playtime + Tablist)
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             com.pedrodalben.bigbangessentials.vip.VipFlight.tick(server);
+            com.pedrodalben.bigbangessentials.vip.VipNightVision.tick(server);
             com.pedrodalben.bigbangessentials.teleportation.HomeWarmups.tick(server);
             com.pedrodalben.bigbangessentials.scheduler.TaskScheduler.onServerTick(server);
             com.pedrodalben.bigbangessentials.teleportation.DirectTeleport.RandomTeleportManager.getInstance().onServerTick(server);
