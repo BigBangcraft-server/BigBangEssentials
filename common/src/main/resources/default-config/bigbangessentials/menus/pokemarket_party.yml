@@ -1,7 +1,7 @@
 id: pokemarket_party
 schema-version: 2
 size: 54
-title: "&6&lEscolha um Pokémon da party"
+title: "&6&lEscolha um Pokémon da equipe"
 flags:
   cache-rendered-items: false
   close-on-world-change: true
@@ -15,10 +15,9 @@ dynamic-item-template:
     material-id: "minecraft:player_head"
     display-name: "&a{species} &7Lv.{level}"
     lore:
-      - "&7UUID: &f{pokemon_uuid}"
+      - "&7IVs perfeitos: &f{perfect_ivs}"
       - "&7Forma: &f{form}"
       - "&7Shiny: &f{shiny}"
-      - "&7IVs perfeitos: &f{perfect_ivs}"
       - ""
       - "&eClique para selecionar"
   actions:

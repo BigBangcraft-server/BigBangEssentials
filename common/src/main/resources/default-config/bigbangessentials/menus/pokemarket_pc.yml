@@ -16,10 +16,9 @@ dynamic-item-template:
     display-name: "&a{species} &7Lv.{level}"
     lore:
       - "&7Caixa: &f{pc_box} &7Slot: &f{pc_slot}"
-      - "&7UUID: &f{pokemon_uuid}"
+      - "&7IVs perfeitos: &f{perfect_ivs}"
       - "&7Forma: &f{form}"
       - "&7Shiny: &f{shiny}"
-      - "&7IVs perfeitos: &f{perfect_ivs}"
       - ""
       - "&eClique para selecionar"
   actions:

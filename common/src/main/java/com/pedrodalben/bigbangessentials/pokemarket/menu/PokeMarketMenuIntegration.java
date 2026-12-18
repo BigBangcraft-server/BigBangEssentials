@@ -307,6 +307,7 @@ public final class PokeMarketMenuIntegration {
                     Map<String, Object> item = new HashMap<>();
                     item.put("listing_id", row.id().toString());
                     item.put("species", row.species());
+                    item.put("form", listingForm(row));
                     item.put("seller", row.sellerName());
                     item.put("level", row.level());
                     item.put("shiny", row.shiny() ? "Sim" : "Não");
@@ -636,6 +637,7 @@ public final class PokeMarketMenuIntegration {
                 Map<String, Object> values = new HashMap<>();
                 values.put("listing_id", row.id().toString()); values.put("seller_uuid", row.seller().toString());
                 values.put("species", row.species()); values.put("seller", row.sellerName());
+                values.put("form", listingForm(row));
                 values.put("level", row.level()); values.put("shiny", row.shiny() ? "Sim" : "Não"); values.put("perfect_ivs", row.perfectIvs());
                 values.put("price", row.price() == null ? "Troca" : row.price().toPlainString());
                 values.put("listing_kind", row.type() == ListingType.POKEMON_TRADE ? "Troca" : "Venda");
@@ -645,6 +647,17 @@ public final class PokeMarketMenuIntegration {
                     new MenuContext(context.player().getUUID(), "pt_BR", values, null, "pokemarket", "listing", UUID.randomUUID()))
                     .thenApply(result -> result.success() ? ActionExecutionResult.success() : ActionExecutionResult.failed(result.error()));
             });
+        }
+    }
+
+    static String listingForm(ListingRecord row) {
+        // Trade listings use summaryJson for the requested Pokémon, not the offered one.
+        if (row.type() != ListingType.MONEY || row.summaryJson() == null) return "";
+        try {
+            var object = com.google.gson.JsonParser.parseString(row.summaryJson()).getAsJsonObject();
+            return object.has("form") && object.get("form").isJsonPrimitive() ? object.get("form").getAsString() : "";
+        } catch (RuntimeException invalidSummary) {
+            return "";
         }
     }
 

@@ -85,7 +85,7 @@ public class RankupMenuIntegration {
             dynamic-item-template:
               item:
                 material-id: "{rank_icon}"
-                display-name: "{rank_status_color}{rank_display_name}"
+                display-name: "{rank_status_color}{rank_display_name} · {rank_status}"
                 lore:
                   - "<gray>{rank_description}"
                   - ""
@@ -252,7 +252,7 @@ public class RankupMenuIntegration {
             dynamic-item-template:
               item:
                 material-id: "{rank_icon}"
-                display-name: "{rank_status_color}{rank_display_name}"
+                display-name: "{rank_status_color}{rank_display_name} · {rank_status}"
                 lore:
                   - "<gray>Ordem: <white>{rank_order}"
                   - "<gray>Grupo LuckPerms: <white>{rank_luckperms_group}"

@@ -107,6 +107,9 @@ public class NeoForgeMenuRenderer {
                 }
 
                 ItemStack stack = buildItemStack(itemDef, player, context);
+                if ("pokemarket_detail".equals(menu.id()) && "pokemon".equals(id)) {
+                    markPokemon(stack, context.values());
+                }
                 for (int slot : itemDef.slotBinding().slots()) {
                     if (slot >= 0 && slot < inv.getContainerSize()) {
                         inv.setItem(slot, stack);
@@ -168,9 +171,26 @@ public class NeoForgeMenuRenderer {
             );
             if (checkPermissionSpec(template.viewPermission(), player, itemContext)
                 && checkConditions(template.renderConditions(), player, itemContext)) {
-                inv.setItem(slot, buildItemStack(template, player, itemContext));
+                ItemStack stack = buildItemStack(template, player, itemContext);
+                if (java.util.Set.of("pokemarket.party", "pokemarket.pc", "pokemarket.listings", "pokemarket.species").contains(source)) {
+                    markPokemon(stack, itemData);
+                }
+                inv.setItem(slot, stack);
             }
         }
+    }
+
+    static void markPokemon(ItemStack stack, Map<?, ?> values) {
+        if (values == null || values.get("species") == null) return;
+        String species = values.get("species").toString();
+        if (species.isBlank() || species.length() > 128) return;
+        var data = stack.getOrDefault(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
+        data.putString("bma_pokemon_species", species);
+        Object form = values.get("form");
+        if (form != null && form.toString().length() <= 128) data.putString("bma_pokemon_form", form.toString());
+        Object shiny = values.get("shiny");
+        data.putBoolean("bma_pokemon_shiny", shiny != null && ("true".equalsIgnoreCase(shiny.toString()) || "sim".equalsIgnoreCase(shiny.toString())));
+        stack.set(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(data));
     }
 
     private ItemStack buildItemStack(MenuItemDefinition itemDef, ServerPlayer player, MenuContext context) {

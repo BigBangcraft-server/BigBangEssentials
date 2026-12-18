@@ -15,7 +15,7 @@ pages:
         item: { material-id: "minecraft:black_stained_glass_pane", display-name: " " }
       party:
         slot: 11
-        item: { material-id: "minecraft:player_head", display-name: "&aEscolher da Party", lore: ["&7Venda um Pokémon que está", "&7na sua Party."] }
+        item: { material-id: "cobblemon:poke_ball", display-name: "&aEscolher da equipe", lore: ["&7Venda um Pokémon que está", "&7na sua equipe."] }
         actions: [{ type: "pokemarket_source_open", params: { mode: "money", source: "party" } }]
       pc:
         slot: 15
