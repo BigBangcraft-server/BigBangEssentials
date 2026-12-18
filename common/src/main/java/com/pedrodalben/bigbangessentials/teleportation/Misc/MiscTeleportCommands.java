@@ -118,6 +118,10 @@ public class MiscTeleportCommands {
     private static int executeBack(CommandContext<CommandSourceStack> context) {
         try {
             ServerPlayer player = context.getSource().getPlayerOrException();
+            if (com.pedrodalben.bigbangessentials.vip.VipActivityGuard.blocked(player)) {
+                context.getSource().sendFailure(net.minecraft.network.chat.Component.literal("O teleporte está indisponível durante esta atividade."));
+                return 0;
+            }
             MiscTeleportManager manager = MiscTeleportManager.getInstance();
             boolean success = manager.teleportBack(player);
             return success ? 1 : 0;

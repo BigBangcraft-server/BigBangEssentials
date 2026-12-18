@@ -12,11 +12,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 
 /**
  * Utility class for teleportation operations with safety checks and async loading
  */
 public class TeleportUtil {
+    @FunctionalInterface
+    public interface TeleportGate {
+        boolean execute(BooleanSupplier teleport);
+    }
     private static final Logger LOGGER = LoggerFactory.getLogger(TeleportUtil.class);
     
     // Teleport delays (in ticks)
@@ -37,7 +42,18 @@ public class TeleportUtil {
      */
     public static CompletableFuture<TeleportResult> teleportPlayer(ServerPlayer player, TeleportLocation location, 
                                                                   int delayTicks, boolean findSafe) {
+        return teleportPlayer(player, location, delayTicks, findSafe, BooleanSupplier::getAsBoolean);
+    }
+
+    /** Gate runs on the server thread immediately before the actual teleport. */
+    public static CompletableFuture<TeleportResult> teleportPlayer(ServerPlayer player, TeleportLocation location,
+                                                                  int delayTicks, boolean findSafe, TeleportGate gate) {
         CompletableFuture<TeleportResult> future = new CompletableFuture<>();
+
+        if (location == null) {
+            future.complete(TeleportResult.failure("Invalid teleport location"));
+            return future;
+        }
 
         // Enforce combat check if enabled in config
         com.pedrodalben.bigbangessentials.config.ConfigManager configManager = com.pedrodalben.bigbangessentials.config.ConfigManager.getInstance();
@@ -89,11 +105,6 @@ public class TeleportUtil {
             }
         }
 
-        if (location == null) {
-            future.complete(TeleportResult.failure("Invalid teleport location"));
-            return future;
-        }
-
         ServerLevel targetLevel = location.getLevel();
         if (targetLevel == null) {
             future.complete(TeleportResult.failure("Target world not found or not loaded"));
@@ -121,12 +132,12 @@ public class TeleportUtil {
                 );
                 // Defer 1 tick so the chunk finishes loading before safety + teleport
                 server.tell(new net.minecraft.server.TickTask(1, () ->
-                    teleportToLoadedChunk(player, location, findSafe, delayTicks, future)));
+                    teleportToLoadedChunk(player, location, findSafe, delayTicks, future, gate)));
             });
         } else {
             // Chunk already loaded — proceed same-tick (no extra delay)
             server.execute(() ->
-                teleportToLoadedChunk(player, location, findSafe, delayTicks, future));
+                teleportToLoadedChunk(player, location, findSafe, delayTicks, future, gate));
         }
 
         return future;
@@ -138,7 +149,8 @@ public class TeleportUtil {
      */
     private static void teleportToLoadedChunk(ServerPlayer player, TeleportLocation location,
                                               boolean findSafe, int delayTicks,
-                                              CompletableFuture<TeleportResult> future) {
+                                              CompletableFuture<TeleportResult> future, TeleportGate gate) {
+        if (future.isDone()) return;
         TeleportLocation teleportTo = location;
         if (findSafe && !location.isSafe()) {
             TeleportLocation safeLocation = location.findSafeLocation();
@@ -150,9 +162,9 @@ public class TeleportUtil {
         }
 
         if (delayTicks > 0) {
-            scheduleDelayedTeleport(player, teleportTo, delayTicks, future);
+            scheduleDelayedTeleport(player, teleportTo, delayTicks, future, gate);
         } else {
-            executeTeleport(player, teleportTo, future);
+            executeGuardedTeleport(player, teleportTo, future, gate);
         }
     }
 
@@ -160,7 +172,7 @@ public class TeleportUtil {
      * Schedule a delayed teleport
      */
     private static void scheduleDelayedTeleport(ServerPlayer player, TeleportLocation location, 
-                                              int delayTicks, CompletableFuture<TeleportResult> future) {
+                                              int delayTicks, CompletableFuture<TeleportResult> future, TeleportGate gate) {
         // Store original position to check for movement
         Vec3 originalPos = player.position();
         com.pedrodalben.bigbangessentials.config.ConfigManager configManager = com.pedrodalben.bigbangessentials.config.ConfigManager.getInstance();
@@ -182,6 +194,7 @@ public class TeleportUtil {
             if (cancelOnDamage) {
                 com.pedrodalben.bigbangessentials.teleportation.TeleportDamageCancelHandler.unregisterPendingTeleport(player);
             }
+            if (future.isDone()) return;
             // Check if player moved (cancel if they did), only if enabled in config
             // Use 1.5 block threshold to avoid false positives from network lag or small position shifts
             if (cancelOnMovement && player.position().distanceTo(originalPos) > 1.5) {
@@ -196,8 +209,28 @@ public class TeleportUtil {
                 future.complete(TeleportResult.failure("Player disconnected"));
                 return;
             }
-            executeTeleport(player, location, future);
+            executeGuardedTeleport(player, location, future, gate);
         }));
+    }
+
+    private static void executeGuardedTeleport(ServerPlayer player, TeleportLocation location,
+                                                CompletableFuture<TeleportResult> future, TeleportGate gate) {
+        runGate(future, gate, () -> {
+            executeTeleport(player, location, future);
+            TeleportResult result = future.getNow(null);
+            return result != null && result.isSuccess();
+        });
+    }
+
+    static void runGate(CompletableFuture<TeleportResult> future, TeleportGate gate, BooleanSupplier teleport) {
+        if (future.isDone()) return;
+        try {
+            boolean succeeded = gate.execute(teleport);
+            if (!succeeded && !future.isDone()) future.complete(TeleportResult.failure("Teleport blocked"));
+        } catch (RuntimeException | LinkageError error) {
+            LOGGER.error("Teleport gate failed", error);
+            future.complete(TeleportResult.failure("Teleport unavailable"));
+        }
     }
     
     /**
@@ -283,6 +316,9 @@ public class TeleportUtil {
                 player.setXRot(pitch);
             }
 
+            // The action has succeeded. Cosmetic effects must not turn it into a failed use.
+            future.complete(TeleportResult.success("Teleported to " + location.getLocationString()));
+
             // Particle effects (destination)
             if (configManager.getEnableParticleEffects()) {
                 for (int i = 0; i < 50; i++) {
@@ -309,8 +345,6 @@ public class TeleportUtil {
             }
 
             LOGGER.debug("Teleported {} to {}", player.getName().getString(), location.getLocationString());
-            future.complete(TeleportResult.success("Teleported to " + location.getLocationString()));
-
         } catch (Exception e) {
             LOGGER.error("Failed to teleport player {}: {}", player.getName().getString(), e.getMessage(), e);
             future.complete(TeleportResult.failure("Teleport failed: " + e.getMessage()));

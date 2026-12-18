@@ -110,7 +110,13 @@ public class MiscTeleportManager {
         TeleportLocation currentLocation = new TeleportLocation(player);
         final TeleportLocation finalTargetLocation = targetLocation;
         int delayTicks = teleportDelay * 20;
-        TeleportUtil.teleportPlayer(player, finalTargetLocation, delayTicks, true).thenAccept(result -> {
+        TeleportUtil.teleportPlayer(player, finalTargetLocation, delayTicks, true, teleport -> {
+            if (player.hasDisconnected()
+                || !com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.hasPermission(playerId, "bigbangessentials.teleport.back")
+                || com.pedrodalben.bigbangessentials.vip.VipActivityGuard.blocked(player)) return false;
+            return com.pedrodalben.bigbangessentials.vip.VipActionGate.cooldown(player, "back", teleport)
+                == com.pedrodalben.bigbangessentials.vip.VipActionGate.Outcome.SUCCESS;
+        }).thenAccept(result -> {
             if (result.isSuccess()) {
                 // Update back location to where they just came from
                 backLocations.put(playerId, currentLocation);
