@@ -460,6 +460,14 @@ public class PlayerStateCommands {
                 ItemStack held = player.getMainHandItem();
                 if (held.isEmpty()) { src.sendFailure(MessageUtil.error("commands.bigbangessentials.hat.no_item")); return 0; }
                 ItemStack current = player.getInventory().armor.get(3); // helmet slot (index 3)
+                if (com.pedrodalben.bigbangessentials.vip.VipActivityGuard.blocked(player)) {
+                    src.sendFailure(net.minecraft.network.chat.Component.literal("Este comando está indisponível durante esta atividade."));
+                    return 0;
+                }
+                if (!com.pedrodalben.bigbangessentials.vip.VipHatPolicy.allowed(held, current, player.isCreative())) {
+                    src.sendFailure(net.minecraft.network.chat.Component.literal("Segure apenas um item sem inventário interno e verifique a maldição do capacete atual."));
+                    return 0;
+                }
                 player.getInventory().armor.set(3, held.copy());
                 player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, current);
                 src.sendSuccess(() -> MessageUtil.success("commands.bigbangessentials.hat.success"), false);
