@@ -147,6 +147,11 @@ public class HomeManager {
                                 tpCooldown = homeSettings.get("homeTeleportCooldown").getAsInt();
                             } catch (Exception ignored) {}
                         }
+                        if (homeSettings.has("homeTeleportDelay")) {
+                            try {
+                                setTeleportDelay(homeSettings.get("homeTeleportDelay").getAsInt());
+                            } catch (Exception ignored) {}
+                        }
                     }
                 }
             }
@@ -411,6 +416,18 @@ public class HomeManager {
      * Teleport player to their home
      */
     public void teleportToHome(ServerPlayer player, String homeName) {
+        if (getHome(player, homeName) == null) {
+            player.sendSystemMessage(MessageUtil.error("commands.bigbangessentials.teleport.home.not_found", homeName));
+            return;
+        }
+        if (teleportDelay > 0) {
+            HomeWarmups.start(player, teleportDelay * 20, () -> teleportToHomeNow(player, homeName));
+        } else {
+            teleportToHomeNow(player, homeName);
+        }
+    }
+
+    private void teleportToHomeNow(ServerPlayer player, String homeName) {
         TeleportLocation home = getHome(player, homeName);
         UUID playerId = player.getUUID();
         // Always check config for safety at runtime
@@ -451,8 +468,7 @@ public class HomeManager {
         com.pedrodalben.bigbangessentials.teleportation.Misc.MiscTeleportManager.getInstance().saveBackLocation(player);
 
         // Perform teleportation — safety already resolved above, so pass findSafe=false
-        int delayTicks = teleportDelay * 20;
-        TeleportUtil.teleportPlayer(player, home, delayTicks, false).thenAccept(result -> {
+        TeleportUtil.teleportPlayer(player, home, TeleportUtil.INSTANT_TELEPORT, false).thenAccept(result -> {
             if (result.isSuccess()) {
                 player.sendSystemMessage(MessageUtil.success("commands.bigbangessentials.teleport.home.success", homeName));
                 // Log home teleport if enabled in config
@@ -793,6 +809,11 @@ public class HomeManager {
         // Check for explicit unlimited permission first
         if (com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.hasExactPermission(playerId, "bigbangessentials.home.unlimited")) {
             return Integer.MAX_VALUE;
+        }
+
+        // This server offers a large, finite plan without granting unlimited homes.
+        if (com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.hasExactPermission(playerId, "bigbangessentials.home.1000")) {
+            return 1000;
         }
 
         int permMax = -1;

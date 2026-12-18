@@ -57,6 +57,7 @@ public class NeoForgeEvents {
 
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
+        com.pedrodalben.bigbangessentials.teleportation.HomeWarmups.stop(event.getServer());
         BigBangEssentials.GameEvents.onServerStopping(event.getServer());
         com.pedrodalben.bigbangessentials.teleportation.DirectTeleport.RandomTeleportManager.getInstance().onServerStop();
         com.pedrodalben.bigbangessentials.tablist.TablistEventHandler.onServerStop(event.getServer());
@@ -98,6 +99,7 @@ public class NeoForgeEvents {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         var server = event.getServer();
+        com.pedrodalben.bigbangessentials.teleportation.HomeWarmups.tick(server);
         com.pedrodalben.bigbangessentials.scheduler.TaskScheduler.onServerTick(server);
         com.pedrodalben.bigbangessentials.teleportation.DirectTeleport.RandomTeleportManager.getInstance().onServerTick(server);
         com.pedrodalben.bigbangessentials.menu.integration.kits.KitMenuIntegration.onTick();

@@ -60,6 +60,18 @@ class HomeManagerPermissionLimitTest {
     }
 
     @Test
+    void finiteThousandHomePermissionOverridesLowerLimits() {
+        try (MockedStatic<PermissionAPI> permissionApi = Mockito.mockStatic(PermissionAPI.class)) {
+            permissionApi.when(() -> PermissionAPI.hasExactPermission(playerId, "bigbangessentials.home.1000"))
+                .thenReturn(true);
+            permissionApi.when(() -> PermissionAPI.hasExactPermission(playerId, "bigbangessentials.home.15"))
+                .thenReturn(true);
+
+            assertEquals(1000, homeManager.getMaxHomesForPlayer(playerId));
+        }
+    }
+
+    @Test
     void unlimitedPermissionLimitIsReturnedWhenPresent() {
         try (MockedStatic<PermissionAPI> permissionApi = Mockito.mockStatic(PermissionAPI.class)) {
             permissionApi.when(() -> PermissionAPI.hasExactPermission(playerId, "bigbangessentials.home.unlimited"))

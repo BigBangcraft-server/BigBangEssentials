@@ -35,6 +35,11 @@ public class TeleportDamageCancelHandler {
         pendingTeleports.remove(player.getUUID());
     }
 
+    /** Remove only the caller's warmup, not a newer teleport started by the same player. */
+    public static void unregisterPendingTeleport(ServerPlayer player, Runnable cancelAction) {
+        pendingTeleports.remove(player.getUUID(), cancelAction);
+    }
+
     @SubscribeEvent
     public static void onPlayerHurt(LivingDamageEvent.Pre event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;

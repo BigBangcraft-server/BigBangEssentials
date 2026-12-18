@@ -44,6 +44,7 @@ public class FabricModEntrypoint implements ModInitializer {
         });
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            com.pedrodalben.bigbangessentials.teleportation.HomeWarmups.stop(server);
             FabricBank.stop(server);
             BigBangEssentials.GameEvents.onServerStopping(server);
             com.pedrodalben.bigbangessentials.teleportation.DirectTeleport.RandomTeleportManager.getInstance().onServerStop();

@@ -990,6 +990,8 @@ public class PermissionsCommand {
             String homeNode = "config (default)";
             if (PermissionAPI.hasExactPermission(playerUUID, "bigbangessentials.home.unlimited")) {
                 homeNode = "bigbangessentials.home.unlimited";
+            } else if (PermissionAPI.hasExactPermission(playerUUID, "bigbangessentials.home.1000")) {
+                homeNode = "bigbangessentials.home.1000";
             } else {
                 for (int i = 100; i >= 1; i--) {
                     if (PermissionAPI.hasExactPermission(playerUUID, "bigbangessentials.home." + i)) {
