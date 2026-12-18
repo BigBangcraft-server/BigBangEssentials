@@ -67,7 +67,9 @@ public final class VipPokemonCommands {
                 source.sendFailure(Component.literal("Aguarde " + seconds + " segundo(s) para abrir o PC portátil novamente."));
                 return 0;
             }
-            return result.status() == VipUsageLedger.Status.SUCCESS ? 1 : 0;
+            if (result.status() != VipUsageLedger.Status.SUCCESS) return 0;
+            LOG.info("Player {} opened portable Pokémon PC", player.getUUID());
+            return 1;
         } catch (IOException | RuntimeException | LinkageError error) {
             LOG.error("Could not open VIP Pokémon PC for {}", player.getUUID(), error);
             source.sendFailure(Component.literal("Não foi possível abrir o PC agora. Tente novamente mais tarde."));
@@ -105,6 +107,7 @@ public final class VipPokemonCommands {
                 return 0;
             }
             if (result.status() != VipUsageLedger.Status.SUCCESS) return 0;
+            LOG.info("Player {} healed Pokémon team with VIP benefit", player.getUUID());
             source.sendSuccess(() -> Component.literal("Sua equipe Pokémon foi curada."), false);
             return 1;
         } catch (IOException | RuntimeException | LinkageError error) {

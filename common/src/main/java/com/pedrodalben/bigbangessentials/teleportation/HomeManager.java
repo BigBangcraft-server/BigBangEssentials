@@ -416,6 +416,7 @@ public class HomeManager {
      * Teleport player to their home
      */
     public void teleportToHome(ServerPlayer player, String homeName) {
+        if (!homeTravelAllowed(player)) return;
         if (getHome(player, homeName) == null) {
             player.sendSystemMessage(MessageUtil.error("commands.bigbangessentials.teleport.home.not_found", homeName));
             return;
@@ -428,6 +429,7 @@ public class HomeManager {
     }
 
     private void teleportToHomeNow(ServerPlayer player, String homeName) {
+        if (!homeTravelAllowed(player)) return;
         TeleportLocation home = getHome(player, homeName);
         UUID playerId = player.getUUID();
         // Always check config for safety at runtime
@@ -480,6 +482,16 @@ public class HomeManager {
                 LOGGER.warn("Failed to teleport player {} to home '{}': {}", player.getName().getString(), homeName, result.getMessage());
             }
         });
+    }
+
+    private boolean homeTravelAllowed(ServerPlayer player) {
+        if (!com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI.hasAnyPermission(player.getUUID(),
+                "bigbangessentials.teleport.home", "bigbangessentials.home", "bigbangessentials.teleportation.home")
+            || com.pedrodalben.bigbangessentials.vip.VipActivityGuard.blocked(player)) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§cEste teleporte não está disponível agora."));
+            return false;
+        }
+        return true;
     }
 
     /**

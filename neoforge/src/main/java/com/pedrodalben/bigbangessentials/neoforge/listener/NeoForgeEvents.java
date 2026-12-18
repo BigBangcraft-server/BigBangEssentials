@@ -100,6 +100,8 @@ public class NeoForgeEvents {
     public static void onServerTick(ServerTickEvent.Post event) {
         var server = event.getServer();
         com.pedrodalben.bigbangessentials.teleportation.HomeWarmups.tick(server);
+        com.pedrodalben.bigbangessentials.vip.VipFlight.tick(server);
+        com.pedrodalben.bigbangessentials.vip.VipNightVision.tick(server);
         com.pedrodalben.bigbangessentials.scheduler.TaskScheduler.onServerTick(server);
         com.pedrodalben.bigbangessentials.teleportation.DirectTeleport.RandomTeleportManager.getInstance().onServerTick(server);
         com.pedrodalben.bigbangessentials.menu.integration.kits.KitMenuIntegration.onTick();
