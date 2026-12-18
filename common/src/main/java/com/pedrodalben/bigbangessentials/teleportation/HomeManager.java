@@ -99,7 +99,7 @@ public class HomeManager {
     }
     private boolean allowCrossDimensionHomes = true;
     private boolean requireSafeLocations = true;
-    private int teleportDelay = 3; // seconds
+    private int teleportDelay = 5; // seconds when homeTeleportDelay is not configured
 
     private HomeManager() {
         // Initialize per-player data store
