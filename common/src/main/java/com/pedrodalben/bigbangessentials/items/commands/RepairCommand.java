@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerPlayer;
 import com.pedrodalben.bigbangessentials.config.ConfigManager;
 import com.pedrodalben.bigbangessentials.util.MessageUtil;
 import com.pedrodalben.bigbangessentials.util.PermissionValidator;
+import com.pedrodalben.bigbangessentials.vip.VipActionGate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,7 +57,9 @@ public class RepairCommand {
                         ctx.getSource().sendFailure(MessageUtil.error(permResult.getErrorMessage()));
                         return 0;
                     }
-                    if (!repairItem(permResult.getPlayer())) {
+                    var result = VipActionGate.repair(permResult.getPlayer(), () -> repairItem(permResult.getPlayer()));
+                    if (result == VipActionGate.Outcome.BLOCKED) return 0;
+                    if (result == VipActionGate.Outcome.ACTION_FAILED) {
                         ctx.getSource().sendFailure(MessageUtil.error("commands.bigbangessentials.repair.invalid_item"));
                         return 0;
                     }
@@ -74,7 +77,9 @@ public class RepairCommand {
                         ctx.getSource().sendFailure(MessageUtil.error(permResult.getErrorMessage()));
                         return 0;
                     }
-                    if (!repairItem(permResult.getPlayer())) {
+                    var result = VipActionGate.repair(permResult.getPlayer(), () -> repairItem(permResult.getPlayer()));
+                    if (result == VipActionGate.Outcome.BLOCKED) return 0;
+                    if (result == VipActionGate.Outcome.ACTION_FAILED) {
                         ctx.getSource().sendFailure(MessageUtil.error("commands.bigbangessentials.repair.invalid_item"));
                         return 0;
                     }

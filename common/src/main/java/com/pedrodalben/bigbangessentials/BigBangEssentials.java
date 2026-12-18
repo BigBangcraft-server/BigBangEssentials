@@ -1248,6 +1248,10 @@ public class BigBangEssentials {
         registry.registerCommand("playtime", "Check player play time");
         registry.registerCommand("nightvision", "Toggle night vision mode", "nv");
         com.pedrodalben.bigbangessentials.util.commands.PlayerStateCommands.register(dispatcher);
+        if (com.pedrodalben.bigbangessentials.util.Platform.isModLoaded("cobblemon")) {
+            registry.registerCommand("pokeheal", "Heal your Pokémon team");
+            com.pedrodalben.bigbangessentials.vip.VipPokemonCommands.register(dispatcher);
+        }
 
         // ========== SERVER ADMIN COMMANDS ==========
         registry.registerCommand("broadcast", "Broadcast a message to all players");

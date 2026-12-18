@@ -7,6 +7,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI;
 import com.pedrodalben.bigbangessentials.util.MessageUtil;
+import com.pedrodalben.bigbangessentials.vip.VipActionGate;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -220,8 +221,22 @@ public class PlayerStateCommands {
         var src = ctx.getSource();
         ServerPlayer target = resolveTarget(src, targetName);
         if (target == null) return 0;
-        target.getFoodData().setFoodLevel(20);
-        target.getFoodData().setSaturation(20f);
+        if (isOtherTarget(src, target)) {
+            target.getFoodData().setFoodLevel(20);
+            target.getFoodData().setSaturation(20f);
+        } else {
+            var outcome = VipActionGate.cooldown(target, "feed", () -> {
+                if (target.getFoodData().getFoodLevel() >= 20 && target.getFoodData().getSaturationLevel() >= 20f) return false;
+                target.getFoodData().setFoodLevel(20);
+                target.getFoodData().setSaturation(20f);
+                return true;
+            });
+            if (outcome == VipActionGate.Outcome.BLOCKED) return 0;
+            if (outcome == VipActionGate.Outcome.ACTION_FAILED) {
+                src.sendFailure(net.minecraft.network.chat.Component.literal("A fome e a saturação já estão completas."));
+                return 0;
+            }
+        }
         if (isOtherTarget(src, target)) {
             src.sendSuccess(() -> MessageUtil.success("commands.bigbangessentials.feed.other", target.getName().getString()), true);
             target.sendSystemMessage(MessageUtil.success("commands.bigbangessentials.feed.self"));

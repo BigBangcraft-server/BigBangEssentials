@@ -1,9 +1,16 @@
 package com.pedrodalben.bigbangessentials.vip;
 
 import org.junit.jupiter.api.Test;
+import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VipBenefitPolicyTest {
+    @Test void usesProductionGroupNamesAndTheHighestActivePlan() {
+        assertEquals(1_800_000L, VipRuntime.policyForGroups(Set.of("bmc_vip_mare_v1")).commonCooldownMillis());
+        assertEquals(900_000L, VipRuntime.policyForGroups(Set.of("bmc_vip_mare_v1", "bmc_vip_farol_v1")).commonCooldownMillis());
+        assertEquals(300_000L, VipRuntime.policyForGroups(Set.of("bmc_vip_mare_v1", "bmc_vip_farol_v1", "bmc_vip_aurora_v1")).commonCooldownMillis());
+        assertEquals(-1L, VipRuntime.policyForGroups(Set.of("default")).commonCooldownMillis());
+    }
     @Test void simultaneousPlansUseBestBenefitWithoutAddingRepairs() {
         var none = VipBenefitPolicy.forPlans(false, false, false);
         assertEquals(-1L, none.commonCooldownMillis());
