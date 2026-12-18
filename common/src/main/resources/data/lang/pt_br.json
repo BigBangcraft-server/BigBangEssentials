@@ -556,6 +556,7 @@
   "commands.bigbangessentials.realname.status": "§7Status: {0}",
   "commands.bigbangessentials.realname.usage": "§cUso: /realname <jogador>",
   "commands.bigbangessentials.repair.success": "Item reparado!",
+  "commands.bigbangessentials.repair.invalid_item": "Segure um item danificado na mão principal para repará-lo.",
   "commands.bigbangessentials.root.command_simple": "§e/{0} §7- §f{1}",
   "commands.bigbangessentials.root.command_with_aliases": "§e/{0} §7(atalhos: /{1}) - §f{2}",
   "commands.bigbangessentials.root.config_split_entry": "Dividir o config.json em arquivos menores",

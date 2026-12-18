@@ -56,7 +56,10 @@ public class RepairCommand {
                         ctx.getSource().sendFailure(MessageUtil.error(permResult.getErrorMessage()));
                         return 0;
                     }
-                    repairItem(permResult.getPlayer());
+                    if (!repairItem(permResult.getPlayer())) {
+                        ctx.getSource().sendFailure(MessageUtil.error("commands.bigbangessentials.repair.invalid_item"));
+                        return 0;
+                    }
                     ctx.getSource().sendSuccess(() -> MessageUtil.success("commands.bigbangessentials.repair.success"), false);
                     return 1;
                 })
@@ -71,7 +74,10 @@ public class RepairCommand {
                         ctx.getSource().sendFailure(MessageUtil.error(permResult.getErrorMessage()));
                         return 0;
                     }
-                    repairItem(permResult.getPlayer());
+                    if (!repairItem(permResult.getPlayer())) {
+                        ctx.getSource().sendFailure(MessageUtil.error("commands.bigbangessentials.repair.invalid_item"));
+                        return 0;
+                    }
                     ctx.getSource().sendSuccess(() -> MessageUtil.success("commands.bigbangessentials.repair.success"), false);
                     return 1;
                 })
@@ -84,9 +90,9 @@ public class RepairCommand {
      * 
      * @param player The player whose item to repair
      */
-    public static void repairItem(ServerPlayer player) {
+    public static boolean repairItem(ServerPlayer player) {
         var stack = player.getMainHandItem();
-        if (!stack.isEmpty() && stack.isDamageableItem()) {
+        if (!stack.isEmpty() && stack.isDamageableItem() && stack.getDamageValue() > 0) {
             String itemName = stack.getDisplayName().getString();
             int damageBefore = stack.getDamageValue();
             
@@ -97,6 +103,8 @@ public class RepairCommand {
                 player.getName().getString(), 
                 itemName,
                 damageBefore);
+            return true;
         }
+        return false;
     }
 }
