@@ -37,4 +37,12 @@ public final class VipRuntime {
             instance.getWorldPath(LevelResource.ROOT).resolve("data/bigbangessentials/vip-usage"),
             ZoneId.of("America/Sao_Paulo")));
     }
+
+    /** Read-only values for the VIP central. Call from the server thread. */
+    public static java.util.Map<String, Long> status(ServerPlayer player) throws java.io.IOException {
+        if (player == null || player.getServer() == null || !player.getServer().isSameThread()) {
+            throw new IllegalStateException("VIP status requires the server thread");
+        }
+        return VipStatus.snapshot(ledger(player.getServer()), player.getUUID(), policy(player), java.time.Instant.now());
+    }
 }
