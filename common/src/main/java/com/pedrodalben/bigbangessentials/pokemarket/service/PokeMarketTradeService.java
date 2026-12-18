@@ -52,6 +52,10 @@ public final class PokeMarketTradeService {
 
     /** Create a POKEMON_TRADE listing. Requirements encoded in requested_pokemon_json. */
     public CompletableFuture<String> create(ServerPlayer player, OwnedPokemonReference reference, JsonObject requirements, long durationMs) {
+        return ListingCreationGate.submit(player.getUUID(), player.getServer()::execute, () -> createLimited(player, reference, requirements, durationMs));
+    }
+
+    private CompletableFuture<String> createLimited(ServerPlayer player, OwnedPokemonReference reference, JsonObject requirements, long durationMs) {
         int maxActive = PokeMarketPermissionService.getInstance().getMaxActiveListings(player);
         if (maxActive != -1) {
             return listings.countActiveBySeller(player.getUUID()).thenCompose(currentCount -> {

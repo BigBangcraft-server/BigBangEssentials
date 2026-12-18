@@ -29,6 +29,10 @@ public final class PokeMarketListingService {
     }
 
     public CompletableFuture<String> create(ServerPlayer player, OwnedPokemonReference reference, BigDecimal price, long durationMs) {
+        return ListingCreationGate.submit(player.getUUID(), player.getServer()::execute, () -> createLimited(player, reference, price, durationMs));
+    }
+
+    private CompletableFuture<String> createLimited(ServerPlayer player, OwnedPokemonReference reference, BigDecimal price, long durationMs) {
         int maxActive = PokeMarketPermissionService.getInstance().getMaxActiveListings(player);
         if (maxActive != -1) {
             return listings.countActiveBySeller(player.getUUID()).thenCompose(currentCount -> {
