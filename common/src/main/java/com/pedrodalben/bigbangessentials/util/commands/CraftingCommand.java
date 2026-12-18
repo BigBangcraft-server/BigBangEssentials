@@ -15,6 +15,7 @@ import com.pedrodalben.bigbangessentials.config.ConfigManager;
 import com.pedrodalben.bigbangessentials.util.CommandSourceHelper;
 import com.pedrodalben.bigbangessentials.util.MessageUtil;
 import com.pedrodalben.bigbangessentials.util.PermissionValidator;
+import com.pedrodalben.bigbangessentials.vip.VipPortableAccess;
 
 /**
  * Implements the /crafting command - Opens a virtual crafting table GUI
@@ -50,6 +51,7 @@ public class CraftingCommand {
                         return 0;
                     }
                     
+                    if (!VipPortableAccess.announceIfDenied(player, "bigbangessentials.crafting")) return 0;
                     // Open crafting GUI (player already retrieved above)
                     openCraftingGui(player);
                     player.sendSystemMessage(MessageUtil.success("commands.bigbangessentials.crafting.opened"));
@@ -75,8 +77,7 @@ public class CraftingCommand {
                 return new CraftingMenu(containerId, playerInventory, ContainerLevelAccess.create(player.level(), player.blockPosition())) {
                     @Override
                     public boolean stillValid(Player player) {
-                        // Always valid since it's a virtual crafting table
-                        return true;
+                        return VipPortableAccess.allowed(player, "bigbangessentials.crafting");
                     }
                     
                     @Override

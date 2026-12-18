@@ -15,6 +15,7 @@ import com.pedrodalben.bigbangessentials.config.ConfigManager;
 import com.pedrodalben.bigbangessentials.util.CommandSourceHelper;
 import com.pedrodalben.bigbangessentials.util.MessageUtil;
 import com.pedrodalben.bigbangessentials.util.PermissionValidator;
+import com.pedrodalben.bigbangessentials.vip.VipPortableAccess;
 
 /**
  * Implements the /grindstone command - Opens a virtual grindstone GUI
@@ -43,6 +44,7 @@ public class GrindstoneCommand {
                         return 0;
                     }
                     
+                    if (!VipPortableAccess.announceIfDenied(player, "bigbangessentials.grindstone")) return 0;
                     // Open grindstone GUI
                     openGrindstoneGui(player);
                     player.sendSystemMessage(MessageUtil.success("commands.bigbangessentials.grindstone.opened"));
@@ -70,8 +72,7 @@ public class GrindstoneCommand {
                 return new GrindstoneMenu(containerId, playerInventory, ContainerLevelAccess.create(player.level(), player.blockPosition())) {
                     @Override
                     public boolean stillValid(@javax.annotation.Nonnull Player player) {
-                        // Always valid since it's a virtual grindstone
-                        return true;
+                        return VipPortableAccess.allowed(player, "bigbangessentials.grindstone");
                     }
                 };
             }

@@ -15,6 +15,7 @@ import com.pedrodalben.bigbangessentials.config.ConfigManager;
 import com.pedrodalben.bigbangessentials.util.CommandSourceHelper;
 import com.pedrodalben.bigbangessentials.util.MessageUtil;
 import com.pedrodalben.bigbangessentials.util.PermissionValidator;
+import com.pedrodalben.bigbangessentials.vip.VipPortableAccess;
 
 /**
  * Implements the /stonecutting command - Opens a virtual stonecutter GUI
@@ -50,6 +51,7 @@ public class StonecuttingCommand {
                         return 0;
                     }
                     
+                    if (!VipPortableAccess.announceIfDenied(player, "bigbangessentials.stonecutting")) return 0;
                     // Open stonecutting GUI
                     openStonecuttingGui(player);
                     player.sendSystemMessage(MessageUtil.success("commands.bigbangessentials.stonecutting.opened"));
@@ -75,8 +77,7 @@ public class StonecuttingCommand {
                 return new StonecutterMenu(containerId, playerInventory, ContainerLevelAccess.create(player.level(), player.blockPosition())) {
                     @Override
                     public boolean stillValid(Player player) {
-                        // Always valid since it's a virtual stonecutter
-                        return true;
+                        return VipPortableAccess.allowed(player, "bigbangessentials.stonecutting");
                     }
                 };
             }

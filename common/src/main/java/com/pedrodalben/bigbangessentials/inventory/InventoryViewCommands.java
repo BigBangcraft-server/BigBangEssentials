@@ -158,6 +158,10 @@ public class InventoryViewCommands {
             ctx.getSource().sendFailure(MessageUtil.error("Você não tem permissão para abrir seu baú do End por comando."));
             return 0;
         }
+        if (com.pedrodalben.bigbangessentials.vip.VipActivityGuard.blocked(viewer)) {
+            ctx.getSource().sendFailure(Component.literal("O baú portátil está indisponível durante esta atividade."));
+            return 0;
+        }
         openOwnEnderChest(viewer);
         viewer.sendSystemMessage(MessageUtil.success("Opening your ender chest"));
         return 1;
@@ -293,6 +297,12 @@ public class InventoryViewCommands {
         PersistentEnderChestMenu(int id, Inventory playerInventory, ServerPlayer owner) {
             super(net.minecraft.world.inventory.MenuType.GENERIC_9x3, id, playerInventory, owner.getEnderChestInventory(), 3);
             this.owner = owner;
+        }
+
+        @Override
+        public boolean stillValid(Player player) {
+            return player == owner && hasOwnEnderChestPermission(owner.getUUID())
+                && !com.pedrodalben.bigbangessentials.vip.VipActivityGuard.blocked(owner);
         }
 
         @Override

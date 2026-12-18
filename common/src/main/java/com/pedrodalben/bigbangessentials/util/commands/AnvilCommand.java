@@ -15,6 +15,7 @@ import com.pedrodalben.bigbangessentials.config.ConfigManager;
 import com.pedrodalben.bigbangessentials.jobs.listeners.JobsEventListener;
 import com.pedrodalben.bigbangessentials.util.MessageUtil;
 import com.pedrodalben.bigbangessentials.util.PermissionValidator;
+import com.pedrodalben.bigbangessentials.vip.VipPortableAccess;
 
 /**
  * Implements the /anvil command - Opens a virtual anvil GUI interface
@@ -41,6 +42,7 @@ public class AnvilCommand {
                     
                     // Get player from source
                     ServerPlayer player = (ServerPlayer) ctx.getSource().getEntity();
+                    if (!VipPortableAccess.announceIfDenied(player, "bigbangessentials.anvil")) return 0;
 
                     // Open anvil GUI
                     openAnvilGui(player);
@@ -67,8 +69,7 @@ public class AnvilCommand {
                 return new AnvilMenu(containerId, playerInventory, ContainerLevelAccess.create(player.level(), player.blockPosition())) {
                     @Override
                     public boolean stillValid(Player player) {
-                        // Always valid since it's a virtual anvil
-                        return true;
+                        return VipPortableAccess.allowed(player, "bigbangessentials.anvil");
                     }
                     
                     @Override

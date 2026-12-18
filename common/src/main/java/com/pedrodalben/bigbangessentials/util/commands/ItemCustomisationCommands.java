@@ -459,10 +459,15 @@ public class ItemCustomisationCommands {
                 var src = ctx.getSource();
                 var player = src.getPlayer();
                 if (player == null) { src.sendFailure(MessageUtil.error("commands.bigbangessentials.general.player_only")); return 0; }
+                if (!com.pedrodalben.bigbangessentials.vip.VipPortableAccess.announceIfDenied(player, "bigbangessentials.loom")) return 0;
                 player.openMenu(new MenuProvider() {
                     @Override @Nonnull public Component getDisplayName() { return Component.literal("Loom"); }
                     @Override @Nonnull public AbstractContainerMenu createMenu(int id, @Nonnull Inventory inv, @Nonnull Player p) {
-                        return new LoomMenu(id, inv, ContainerLevelAccess.create(p.level(), p.blockPosition()));
+                        return new LoomMenu(id, inv, ContainerLevelAccess.create(p.level(), p.blockPosition())) {
+                            @Override public boolean stillValid(Player viewer) {
+                                return com.pedrodalben.bigbangessentials.vip.VipPortableAccess.allowed(viewer, "bigbangessentials.loom");
+                            }
+                        };
                     }
                 });
                 src.sendSuccess(() -> MessageUtil.success("commands.bigbangessentials.loom.opened"), false);
@@ -487,10 +492,15 @@ public class ItemCustomisationCommands {
         var src = ctx.getSource();
         var player = src.getPlayer();
         if (player == null) { src.sendFailure(MessageUtil.error("commands.bigbangessentials.general.player_only")); return 0; }
+        if (!com.pedrodalben.bigbangessentials.vip.VipPortableAccess.announceIfDenied(player, "bigbangessentials.cartography")) return 0;
         player.openMenu(new MenuProvider() {
             @Override @Nonnull public Component getDisplayName() { return Component.literal("Cartography Table"); }
             @Override @Nonnull public AbstractContainerMenu createMenu(int id, @Nonnull Inventory inv, @Nonnull Player p) {
-                return new CartographyTableMenu(id, inv, ContainerLevelAccess.create(p.level(), p.blockPosition()));
+                return new CartographyTableMenu(id, inv, ContainerLevelAccess.create(p.level(), p.blockPosition())) {
+                    @Override public boolean stillValid(Player viewer) {
+                        return com.pedrodalben.bigbangessentials.vip.VipPortableAccess.allowed(viewer, "bigbangessentials.cartography");
+                    }
+                };
             }
         });
         src.sendSuccess(() -> MessageUtil.success("commands.bigbangessentials.cartography.opened"), false);

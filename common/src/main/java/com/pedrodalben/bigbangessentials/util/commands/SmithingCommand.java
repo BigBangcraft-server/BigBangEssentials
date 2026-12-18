@@ -15,6 +15,7 @@ import com.pedrodalben.bigbangessentials.config.ConfigManager;
 import com.pedrodalben.bigbangessentials.util.CommandSourceHelper;
 import com.pedrodalben.bigbangessentials.util.MessageUtil;
 import com.pedrodalben.bigbangessentials.util.PermissionValidator;
+import com.pedrodalben.bigbangessentials.vip.VipPortableAccess;
 
 /**
  * Implements the /smithing command - Opens a virtual smithing table GUI
@@ -42,6 +43,7 @@ public class SmithingCommand {
                         return 0;
                     }
                     
+                    if (!VipPortableAccess.announceIfDenied(player, "bigbangessentials.smithing")) return 0;
                     // Open smithing GUI
                     openSmithingGui(player);
                     player.sendSystemMessage(MessageUtil.success("commands.bigbangessentials.smithing.opened"));
@@ -67,8 +69,7 @@ public class SmithingCommand {
                 return new SmithingMenu(containerId, playerInventory, ContainerLevelAccess.create(player.level(), player.blockPosition())) {
                     @Override
                     public boolean stillValid(Player player) {
-                        // Always valid since it's a virtual smithing table
-                        return true;
+                        return VipPortableAccess.allowed(player, "bigbangessentials.smithing");
                     }
                 };
             }
