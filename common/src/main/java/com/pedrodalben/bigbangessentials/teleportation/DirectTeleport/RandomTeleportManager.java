@@ -14,6 +14,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkResult;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.tags.BiomeTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -37,7 +41,7 @@ import java.util.concurrent.Executors;
  *  - Pre-computation cache (filled asynchronously, drained on demand)
  *  - Nether-aware Y detection (scan up from y=32 to below bedrock ceiling)
  *  - World-border awareness
- *  - Excluded biome list
+ *  - Dry landings outside ocean biomes and configurable biome exclusions
  *  - Configurable find-attempts and cache-threshold
  */
 public class RandomTeleportManager {
@@ -45,6 +49,8 @@ public class RandomTeleportManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(RandomTeleportManager.class);
     private static final Random RANDOM = new Random();
     private static final int MAX_SEARCHES_PER_TICK = 2;
+    private static final TicketType<UUID> RTP_DESTINATION = TicketType.create(
+            "bigbangessentials:rtp_destination", Comparator.<UUID>naturalOrder());
     private static final ExecutorService CHUNK_REQUEST_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "BigBangEssentials-RTP-ChunkRequests");
         thread.setDaemon(true);
@@ -138,7 +144,9 @@ public class RandomTeleportManager {
                             .saveBackLocation(player);
 
                     int delayTicks = getTeleportDelaySecs() * 20;
-                    TeleportUtil.teleportPlayer(player, loc, delayTicks, false /* we already ensured safety */)
+                    var teleportResult = TeleportUtil.teleportPlayer(player, loc, delayTicks, false,
+                            teleport -> canLand(targetLevel, loc, name) && teleport.getAsBoolean());
+                    keepDestinationLoaded(targetLevel, loc, player.getUUID(), teleportResult)
                             .whenComplete((tpResult, error) -> {
                                 if (error != null || tpResult == null) {
                                     player.sendSystemMessage(MessageUtil.error(
@@ -163,6 +171,9 @@ public class RandomTeleportManager {
 
                                     // Pre-warm cache in background
                                     prewarmCache(targetLevel, name);
+                                } else if (tpResult.isSilent()) {
+                                    player.sendSystemMessage(MessageUtil.error("commands.bigbangessentials.teleport.misc.tpr_no_safe_location"));
+                                    result.complete(false);
                                 } else {
                                     player.sendSystemMessage(MessageUtil.error(
                                             "commands.bigbangessentials.teleport.misc.tpr_failed",
@@ -189,19 +200,16 @@ public class RandomTeleportManager {
 
     /**
      * Returns a random safe TeleportLocation for the given named config slot.
-     * Uses cache if available, else queues a bounded asynchronous search.
+     * Rechecks a cached position first, then tries new positions within the search limit.
      */
     public CompletableFuture<TeleportLocation> getRandomLocation(ServerLevel level, String name) {
-        Queue<TeleportLocation> cache = getCache(level, name);
-        if (!cache.isEmpty()) {
-            return CompletableFuture.completedFuture(cache.poll());
-        }
-        // Cache miss — enqueue a bounded, asynchronous search.
+        // Recheck the cached column through the same asynchronous search as new positions.
+        TeleportLocation cached = getCache(level, name).poll();
         double[] center = getCenter(level, name);
         double minRange = getMinRange(name);
         double maxRange = getMaxRange(level, name);
         int attempts = getFindAttempts();
-        return enqueueSearch(level, center[0], center[1], center[2], minRange, maxRange, name, attempts, null);
+        return enqueueSearch(level, center[0], center[1], center[2], minRange, maxRange, name, attempts, null, cached);
     }
 
     /**
@@ -210,7 +218,7 @@ public class RandomTeleportManager {
     public CompletableFuture<TeleportLocation> getRandomLocation(ServerLevel level,
                                                                   double cx, double cy, double cz,
                                                                   double minRange, double maxRange) {
-        return enqueueSearch(level, cx, cy, cz, minRange, maxRange, null, getFindAttempts(), null);
+        return enqueueSearch(level, cx, cy, cz, minRange, maxRange, null, getFindAttempts(), null, null);
     }
 
     // -----------------------------------------------------------------------
@@ -221,11 +229,11 @@ public class RandomTeleportManager {
                                                                double cx, double cy, double cz,
                                                                double minRange, double maxRange,
                                                                String locationName, int attemptsLeft,
-                                                               String cacheKey) {
+                                                               String cacheKey, TeleportLocation cached) {
         CompletableFuture<TeleportLocation> result = new CompletableFuture<>();
         pendingSearches.add(result);
         searchQueue.add(new SearchRequest(result, level, cx, cy, cz, minRange, maxRange,
-                locationName, Math.max(0, attemptsLeft), cacheKey));
+                locationName, Math.max(0, attemptsLeft), cacheKey, cached));
         return result;
     }
 
@@ -251,51 +259,65 @@ public class RandomTeleportManager {
         pendingSearches.forEach(result -> result.complete(null));
         pendingSearches.clear();
         activePlayers.clear();
+        locationCache.clear();
         pendingCacheFills.clear();
     }
 
     private void startSearchAttempt(MinecraftServer server, SearchRequest request) {
-        double[] offset = randomOffset(request.minRange(), request.maxRange());
-        double x = clampToWorldBorder(request.level(), request.cx() + offset[0], true);
-        double z = clampToWorldBorder(request.level(), request.cz() + offset[1], false);
-        int chunkX = (int) x >> 4;
-        int chunkZ = (int) z >> 4;
+        TeleportLocation cached = request.cached();
+        double x;
+        double z;
+        if (cached == null) {
+            double[] offset = randomOffset(request.minRange(), request.maxRange());
+            x = request.cx() + offset[0];
+            z = request.cz() + offset[1];
+        } else {
+            x = cached.getX();
+            z = cached.getZ();
+        }
+        double targetX = clampToWorldBorder(request.level(), x, true);
+        double targetZ = clampToWorldBorder(request.level(), z, false);
+        int chunkX = Mth.floor(targetX) >> 4;
+        int chunkZ = Mth.floor(targetZ) >> 4;
 
-        CompletableFuture<Boolean> generated = isOnlyPreGeneratedChunks()
+        boolean onlyPreGenerated = isOnlyPreGeneratedChunks();
+        CompletableFuture<Boolean> generated = onlyPreGenerated
                 ? isChunkGenerated(request.level(), chunkX, chunkZ)
                 : CompletableFuture.completedFuture(true);
         generated.whenComplete((available, error) -> server.execute(() -> {
             if (request.result().isDone()) return;
             if (error != null || !Boolean.TRUE.equals(available)) {
-                retrySearch(server, request);
+                retrySearch(request);
                 return;
             }
 
-            requestChunkAsync(request.level(), chunkX, chunkZ)
+            // Cached chunks may have unloaded. Reload them only after the generated check.
+            requestChunkAsync(request.level(), chunkX, chunkZ, !onlyPreGenerated || cached != null)
                     .whenComplete((chunkResult, chunkError) -> server.execute(() -> {
                         if (request.result().isDone()) return;
                         ChunkAccess chunk = chunkResult == null ? null : chunkResult.orElse(null);
                         if (chunkError != null || !(chunk instanceof LevelChunk)) {
-                            retrySearch(server, request);
+                            retrySearch(request);
                             return;
                         }
 
-                        TeleportLocation location = findSafeY(request.level(), x, z, request.locationName());
-                        if (location != null && isValid(location, request.locationName())) {
+                        TeleportLocation location = findSafeY(request.level(), targetX, targetZ, request.locationName());
+                        if (location != null) {
                             completeSearch(request, location);
                         } else {
-                            retrySearch(server, request);
+                            retrySearch(request);
                         }
                     }));
         }));
     }
 
-    private void retrySearch(MinecraftServer server, SearchRequest request) {
-        if (request.attemptsLeft() <= 1) {
+    private void retrySearch(SearchRequest request) {
+        int attemptsLeft = request.attemptsLeft() - (request.cached() == null ? 1 : 0);
+        if (attemptsLeft <= 0) {
             completeSearch(request, null);
             return;
         }
-        searchQueue.add(request.withAttemptsLeft(request.attemptsLeft() - 1));
+        searchQueue.add(request.nextAttempt(attemptsLeft));
     }
 
     private void completeSearch(SearchRequest request, TeleportLocation location) {
@@ -307,10 +329,10 @@ public class RandomTeleportManager {
         request.result().complete(location);
     }
 
-    private CompletableFuture<ChunkResult<ChunkAccess>> requestChunkAsync(ServerLevel level, int chunkX, int chunkZ) {
-        boolean allowGeneration = !isOnlyPreGeneratedChunks();
+    private CompletableFuture<ChunkResult<ChunkAccess>> requestChunkAsync(
+            ServerLevel level, int chunkX, int chunkZ, boolean load) {
         return CompletableFuture.supplyAsync(
-                () -> level.getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, allowGeneration),
+                () -> level.getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, load),
                 CHUNK_REQUEST_EXECUTOR).thenCompose(future -> future);
     }
 
@@ -337,25 +359,21 @@ public class RandomTeleportManager {
                 return null;
             }
 
-            if (!getConfigBoolean("enableRtpSafety", true)) {
-                return new TeleportLocation(level, new BlockPos(ix, y, iz),
-                        RANDOM.nextFloat() * 360f - 180f, 0f, "RandomTeleport");
-            }
-
-            // Verify 2-block clearance (feet + head)
+            // Verify 2-block clearance (feet + head) when RTP safety is enabled.
             BlockPos feet = new BlockPos(ix, y, iz);
-            if (!isSafeSpot(level, feet)) {
+            if (getConfigBoolean("enableRtpSafety", true) && !isSafeSpot(level, feet)) {
                 // Try scanning up a few blocks in case heightmap was a leaf/carpet
                 for (int dy = 1; dy <= 4; dy++) {
                     BlockPos candidate = feet.above(dy);
                     if (isSafeSpot(level, candidate)) {
-                        y = candidate.getY();
                         feet = candidate;
                         break;
                     }
                 }
                 if (!isSafeSpot(level, feet)) return null;
             }
+
+            if (!isValid(level, feet, locationName)) return null;
 
             return new TeleportLocation(level, feet,
                     RANDOM.nextFloat() * 360f - 180f,
@@ -448,17 +466,41 @@ public class RandomTeleportManager {
         }
     }
 
-    private boolean isValid(TeleportLocation loc, String locationName) {
-        ServerLevel level = loc.getLevel();
-        if (level == null) return false;
-        if (loc.getY() <= level.getMinBuildHeight()) return false;
+    private CompletableFuture<TeleportUtil.TeleportResult> keepDestinationLoaded(
+            ServerLevel level, TeleportLocation location, UUID player,
+            CompletableFuture<TeleportUtil.TeleportResult> teleport) {
+        if (teleport.isDone()) return teleport;
+
+        var chunks = level.getChunkSource();
+        var pos = new ChunkPos(BlockPos.containing(location.getX(), location.getY(), location.getZ()));
+        chunks.addRegionTicket(RTP_DESTINATION, pos, 0, player);
+        return teleport.whenComplete((result, error) -> chunks.removeRegionTicket(RTP_DESTINATION, pos, 0, player));
+    }
+
+    private boolean canLand(ServerLevel level, TeleportLocation location, String locationName) {
+        BlockPos feet = BlockPos.containing(location.getX(), location.getY(), location.getZ());
+        return isValid(level, feet, locationName)
+                && (!getConfigBoolean("enableRtpSafety", true) || isSafeSpot(level, feet));
+    }
+
+    static boolean isDryLanding(ServerLevel level, BlockPos feet) {
+        BlockState ground = level.getBlockState(feet.below());
+        return ground.isSolid()
+                && ground.getFluidState().isEmpty()
+                && level.getBlockState(feet).getFluidState().isEmpty()
+                && level.getBlockState(feet.above()).getFluidState().isEmpty()
+                && !level.getBiome(feet).is(BiomeTags.IS_OCEAN);
+    }
+
+    private boolean isValid(ServerLevel level, BlockPos feet, String locationName) {
+        if (feet.getY() <= level.getMinBuildHeight() || level.isOutsideBuildHeight(feet.above())) return false;
+        if (!level.isLoaded(feet) || !isDryLanding(level, feet)) return false;
 
         // Excluded biomes check
         if (locationName != null) {
             List<String> excluded = getExcludedBiomes(locationName);
             if (!excluded.isEmpty()) {
-                BlockPos pos = new BlockPos((int) loc.getX(), (int) loc.getY(), (int) loc.getZ());
-                String biomeName = getBiomeName(level, pos);
+                String biomeName = getBiomeName(level, feet);
                 if (biomeName != null && excluded.contains(biomeName.toLowerCase())) {
                     return false;
                 }
@@ -502,7 +544,7 @@ public class RandomTeleportManager {
 
         for (int i = 0; i < toFill; i++) {
             enqueueSearch(level, center[0], center[1], center[2], minRange, maxRange,
-                    name, getFindAttempts(), key);
+                    name, getFindAttempts(), key, null);
         }
     }
 
@@ -745,9 +787,10 @@ public class RandomTeleportManager {
         if (level.getChunkSource().hasChunk(chunkX, chunkZ)) {
             return CompletableFuture.completedFuture(true);
         }
-        net.minecraft.world.level.ChunkPos chunkPos = new net.minecraft.world.level.ChunkPos(chunkX, chunkZ);
+        ChunkPos chunkPos = new ChunkPos(chunkX, chunkZ);
         return level.getChunkSource().chunkMap.read(chunkPos)
-                .thenApply(opt -> opt.isPresent());
+                .thenApply(tag -> tag.filter(nbt -> ChunkStatus.byName(nbt.getString("Status")) == ChunkStatus.FULL)
+                        .isPresent());
     }
 
     private record SearchRequest(CompletableFuture<TeleportLocation> result,
@@ -756,10 +799,11 @@ public class RandomTeleportManager {
                                  double minRange, double maxRange,
                                  String locationName,
                                  int attemptsLeft,
-                                 String cacheKey) {
-        private SearchRequest withAttemptsLeft(int attempts) {
+                                 String cacheKey,
+                                 TeleportLocation cached) {
+        private SearchRequest nextAttempt(int attempts) {
             return new SearchRequest(result, level, cx, cy, cz, minRange, maxRange,
-                    locationName, attempts, cacheKey);
+                    locationName, attempts, cacheKey, null);
         }
     }
 }

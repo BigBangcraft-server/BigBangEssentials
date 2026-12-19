@@ -105,6 +105,8 @@ All teleport destinations are checked for safety:
 | `/randomtp` | alias | same | Alias |
 | `/settpr` | `/settpr <name>` | `bigbangessentials.teleport.settpr` | Set a named RTP centre point |
 
+RTP looks for solid, dry ground outside biomes tagged `minecraft:is_ocean`. It skips destinations with fluid in the ground, at the player's feet, or at head height.
+
 ### Config (`teleportation.randomTeleportSettings`)
 
 For split configurations, edit `world/serverconfig/bigbangessentials/teleportation.json`:
@@ -130,7 +132,7 @@ Merge this into the existing file instead of replacing its other teleport settin
 | `findAttempts` | `10` | Attempts to find a safe spot |
 | `cooldown` | `300` | Seconds between uses per player |
 | `cacheThreshold` | `10` | Pre-computed location cache size |
-| `excludedBiomes` | `[ocean, deep_ocean, void]` | Biomes to avoid |
+| `excludedBiomes` | `[]` globally | Additional biomes to avoid. Named locations can override this list. |
 
 ---
 

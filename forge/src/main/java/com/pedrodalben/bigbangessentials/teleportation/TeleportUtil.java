@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 
 /**
  * Utility class for teleportation operations with safety checks and async loading
@@ -37,6 +38,12 @@ public class TeleportUtil {
      */
     public static CompletableFuture<TeleportResult> teleportPlayer(ServerPlayer player, TeleportLocation location, 
                                                                   int delayTicks, boolean findSafe) {
+        return teleportPlayer(player, location, delayTicks, findSafe, destination -> true);
+    }
+
+    public static CompletableFuture<TeleportResult> teleportPlayer(ServerPlayer player, TeleportLocation location,
+                                                                  int delayTicks, boolean findSafe,
+                                                                  Predicate<TeleportLocation> canLand) {
         CompletableFuture<TeleportResult> future = new CompletableFuture<>();
 
         // Enforce combat check if enabled in config
@@ -106,11 +113,10 @@ public class TeleportUtil {
             return future;
         }
 
-        ChunkPos chunkPos = new ChunkPos(new BlockPos((int) location.getX(),
-                                                     (int) location.getY(),
-                                                     (int) location.getZ()));
+        BlockPos targetPos = BlockPos.containing(location.getX(), location.getY(), location.getZ());
+        ChunkPos chunkPos = new ChunkPos(targetPos);
 
-        if (!targetLevel.isLoaded(chunkPos.getWorldPosition())) {
+        if (!targetLevel.isLoaded(targetPos)) {
             server.execute(() -> {
                 // Start async chunk load via region ticket — no main thread freeze
                 targetLevel.getChunkSource().addRegionTicket(
@@ -121,12 +127,12 @@ public class TeleportUtil {
                 );
                 // Defer 1 tick so the chunk finishes loading before safety + teleport
                 server.tell(new net.minecraft.server.TickTask(1, () ->
-                    teleportToLoadedChunk(player, location, findSafe, delayTicks, future)));
+                    teleportToLoadedChunk(player, location, findSafe, delayTicks, future, canLand)));
             });
         } else {
             // Chunk already loaded — proceed same-tick (no extra delay)
             server.execute(() ->
-                teleportToLoadedChunk(player, location, findSafe, delayTicks, future));
+                teleportToLoadedChunk(player, location, findSafe, delayTicks, future, canLand));
         }
 
         return future;
@@ -138,7 +144,8 @@ public class TeleportUtil {
      */
     private static void teleportToLoadedChunk(ServerPlayer player, TeleportLocation location,
                                               boolean findSafe, int delayTicks,
-                                              CompletableFuture<TeleportResult> future) {
+                                              CompletableFuture<TeleportResult> future,
+                                              Predicate<TeleportLocation> canLand) {
         TeleportLocation teleportTo = location;
         if (findSafe && !location.isSafe()) {
             TeleportLocation safeLocation = location.findSafeLocation();
@@ -150,9 +157,9 @@ public class TeleportUtil {
         }
 
         if (delayTicks > 0) {
-            scheduleDelayedTeleport(player, teleportTo, delayTicks, future);
+            scheduleDelayedTeleport(player, teleportTo, delayTicks, future, canLand);
         } else {
-            executeTeleport(player, teleportTo, future);
+            executeTeleport(player, teleportTo, future, canLand);
         }
     }
 
@@ -160,7 +167,8 @@ public class TeleportUtil {
      * Schedule a delayed teleport
      */
     private static void scheduleDelayedTeleport(ServerPlayer player, TeleportLocation location, 
-                                              int delayTicks, CompletableFuture<TeleportResult> future) {
+                                              int delayTicks, CompletableFuture<TeleportResult> future,
+                                              Predicate<TeleportLocation> canLand) {
         // Store original position to check for movement
         Vec3 originalPos = player.position();
         com.pedrodalben.bigbangessentials.config.ConfigManager configManager = com.pedrodalben.bigbangessentials.config.ConfigManager.getInstance();
@@ -196,7 +204,7 @@ public class TeleportUtil {
                 future.complete(TeleportResult.failure("Player disconnected"));
                 return;
             }
-            executeTeleport(player, location, future);
+            executeTeleport(player, location, future, canLand);
         }));
     }
     
@@ -204,11 +212,17 @@ public class TeleportUtil {
      * Execute the actual teleport
      */
     private static void executeTeleport(ServerPlayer player, TeleportLocation location, 
-                                      CompletableFuture<TeleportResult> future) {
+                                      CompletableFuture<TeleportResult> future,
+                                      Predicate<TeleportLocation> canLand) {
         try {
             ServerLevel targetLevel = location.getLevel();
             if (targetLevel == null) {
                 future.complete(TeleportResult.failure("Target world no longer available"));
+                return;
+            }
+
+            if (!canLand.test(location)) {
+                future.complete(TeleportResult.failure("No safe teleport location found"));
                 return;
             }
 

@@ -117,11 +117,10 @@ public class TeleportUtil {
             return future;
         }
 
-        ChunkPos chunkPos = new ChunkPos(new BlockPos((int) location.getX(),
-                                                     (int) location.getY(),
-                                                     (int) location.getZ()));
+        BlockPos targetPos = BlockPos.containing(location.getX(), location.getY(), location.getZ());
+        ChunkPos chunkPos = new ChunkPos(targetPos);
 
-        if (!targetLevel.isLoaded(chunkPos.getWorldPosition())) {
+        if (!targetLevel.isLoaded(targetPos)) {
             server.execute(() -> {
                 // Start async chunk load via region ticket — no main thread freeze
                 targetLevel.getChunkSource().addRegionTicket(
