@@ -85,3 +85,8 @@ common/config/bigbangessentials/jobs_backup_*/
 # External Cobblemon build artifacts must be resolved by Gradle
 /libs/Cobblemon-*.jar
 log/
+
+# Disposable warp UI lab and local release artifacts
+/lab/
+/deliverables/
+/tools/bigmoncraft/__pycache__/

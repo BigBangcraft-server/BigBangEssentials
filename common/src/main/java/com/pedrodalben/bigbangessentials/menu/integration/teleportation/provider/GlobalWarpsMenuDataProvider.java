@@ -7,6 +7,8 @@ import com.pedrodalben.bigbangessentials.menu.session.MenuContext;
 import com.pedrodalben.bigbangessentials.teleportation.Warp.WarpManager;
 import com.pedrodalben.bigbangessentials.teleportation.TeleportLocation;
 import net.minecraft.server.level.ServerPlayer;
+import com.pedrodalben.bigbangessentials.config.ConfigManager;
+import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,6 +34,9 @@ public class GlobalWarpsMenuDataProvider implements MenuDataProvider {
         List<String> sorted = new ArrayList<>(warpNames);
         sorted.sort(String.CASE_INSENSITIVE_ORDER);
 
+        JsonObject config = ConfigManager.getInstance().getConfig(ConfigManager.MAIN_CONFIG);
+        WarpMenuPresentation presentation = WarpMenuPresentation.fromConfig(config);
+
         int totalItems = sorted.size();
         int fromIndex = (request.page() - 1) * request.itemsPerPage();
         int toIndex = Math.min(fromIndex + request.itemsPerPage(), totalItems);
@@ -44,13 +49,17 @@ public class GlobalWarpsMenuDataProvider implements MenuDataProvider {
                 if (loc != null) {
                     Map<String, Object> map = new HashMap<>();
                     map.put("warp_id", warpName);
-                    map.put("warp_name", warpName);
+                    map.put("warp_name", warpName); // Command identifier: never replace with the display title.
+                    var display = presentation.resolve(warpName, loc.getWorldName());
+                    map.put("warp_display_name", display.title());
+                    map.put("warp_description", display.description());
+                    map.put("warp_world_display", display.dimension());
                     map.put("warp_world", loc.getWorldName() != null ? loc.getWorldName() : "unknown");
                     map.put("warp_dimension", loc.getWorldName() != null ? loc.getWorldName() : "unknown");
                     map.put("warp_x", String.format(java.util.Locale.ROOT, "%.1f", loc.getX()));
                     map.put("warp_y", String.format(java.util.Locale.ROOT, "%.1f", loc.getY()));
                     map.put("warp_z", String.format(java.util.Locale.ROOT, "%.1f", loc.getZ()));
-                    map.put("warp_icon", getIconForWorld(loc.getWorldName()));
+                    map.put("warp_icon", display.icon());
                     map.put("warp_created_at", "");
                     items.add(map);
                 }
@@ -60,10 +69,4 @@ public class GlobalWarpsMenuDataProvider implements MenuDataProvider {
         return CompletableFuture.completedFuture(new MenuDataResult(items, totalItems));
     }
 
-    private String getIconForWorld(String world) {
-        if (world == null) return "minecraft:emerald";
-        if (world.contains("nether")) return "minecraft:nether_star";
-        if (world.contains("end")) return "minecraft:ender_eye";
-        return "minecraft:grass_block";
-    }
 }
