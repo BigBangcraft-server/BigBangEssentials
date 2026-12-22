@@ -12,11 +12,12 @@ pagination:
   content-slots: [10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42,43,46]
 dynamic-item-template:
   item:
-    material-id: "minecraft:player_head"
+    material-id: "minecraft:paper"
     display-name: "&a{species} &7Lv.{level}"
     lore:
       - "&7Caixa: &f{pc_box} &7Slot: &f{pc_slot}"
-      - "&7IVs perfeitos: &f{perfect_ivs}"
+      - "&7IVs perfeitos: &f{ivs_compact}"
+      - "&7IVs: &f{ivs_detail}"
       - "&7Forma: &f{form}"
       - "&7Shiny: &f{shiny}"
       - ""

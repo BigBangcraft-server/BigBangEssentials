@@ -19,6 +19,56 @@ class PokeMarketMenuMigrationTest {
     );
 
     @Test
+    void upgradesTheExactOfficialTemplatesObservedOnTheBackend() throws Exception {
+        Path dir = Files.createTempDirectory("pokemarket-official");
+        for (String name : List.of("pokemarket_party.yml", "pokemarket_pc.yml")) {
+            try (var input = getClass().getResourceAsStream("/pokemarket/legacy-selection/" + name)) {
+                Files.copy(input, dir.resolve(name));
+            }
+        }
+        PokeMarketMenuIntegration.prepare(dir);
+        for (String name : List.of("pokemarket_party.yml", "pokemarket_pc.yml")) {
+            String bundled;
+            try (var input = getClass().getResourceAsStream("/default-config/bigbangessentials/menus/" + name)) {
+                bundled = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            assertEquals(bundled, Files.readString(dir.resolve(name)));
+            try (var files = Files.list(dir)) {
+                assertEquals(1, files.filter(path -> path.getFileName().toString().startsWith(name + ".bak-")).count());
+            }
+        }
+    }
+
+    @Test
+    void mergesOnlyKnownSelectionPresentationAndIsIdempotent() throws Exception {
+        Path dir = Files.createTempDirectory("pokemarket-merge");
+        for (String name : List.of("pokemarket_party.yml", "pokemarket_pc.yml")) {
+            String bundled;
+            try (var input = getClass().getResourceAsStream("/default-config/bigbangessentials/menus/" + name)) {
+                bundled = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            String custom = bundled.replace("minecraft:paper", "minecraft:player_head")
+                .replace("&7IVs perfeitos: &f{ivs_compact}", "&7IVs perfeitos: &f{perfect_ivs}")
+                .replace("      - \"&7IVs: &f{ivs_detail}\"\n", "      - \"&7UUID: &f{pokemon_uuid}\"\n")
+                .replace("&cFechar", "&cSair da minha loja") + "# Personalização preservada\n";
+            Path target = dir.resolve(name);
+            Files.writeString(target, custom);
+            PokeMarketMenuIntegration.prepare(dir);
+            String migrated = Files.readString(target);
+            assertEquals(bundled.replace("&cFechar", "&cSair da minha loja") + "# Personalização preservada\n", migrated);
+            assertTrue(migrated.contains("pokemon_uuid: \"{pokemon_uuid}\""));
+            try (var files = Files.list(dir)) {
+                assertEquals(1, files.filter(path -> path.getFileName().toString().startsWith(name + ".bak-")).count());
+            }
+            PokeMarketMenuIntegration.prepare(dir);
+            assertEquals(migrated, Files.readString(target));
+            try (var files = Files.list(dir)) {
+                assertEquals(1, files.filter(path -> path.getFileName().toString().startsWith(name + ".bak-")).count());
+            }
+        }
+    }
+
+    @Test
     void installsAllNewMenusAsSchemaTwo() throws Exception {
         Path dir = Files.createTempDirectory("pokemarket-menus");
         try {

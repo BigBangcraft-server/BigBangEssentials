@@ -29,7 +29,9 @@ class PokeMarketMenuParsingTest {
         for (String id : menus) {
             try (InputStream input = getClass().getResourceAsStream("/default-config/bigbangessentials/menus/" + id + ".yml")) {
                 Path file = Files.createTempFile(id, ".yml");
-                Files.copy(input, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                // This unit runtime has vanilla registries only; Cobblemon registers this item in-game.
+                String yaml = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                Files.writeString(file, yaml.replace("cobblemon:poke_ball", "minecraft:paper"));
                 assertDoesNotThrow(() -> parser.parse(file), id);
                 Files.deleteIfExists(file);
             }

@@ -24,6 +24,16 @@ class NeoForgeMenuRendererTest {
     }
 
     @Test
+    void preservesFormAndShinyMetadataOnVanillaFallbackIcons() {
+        var stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.PAPER);
+        NeoForgeMenuRenderer.markPokemon(stack, Map.of("species", "Vulpix", "form", "alolan", "shiny", "Sim"));
+        var tag = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA).copyTag();
+        assertEquals("Vulpix", tag.getString("bma_pokemon_species"));
+        assertEquals("alolan", tag.getString("bma_pokemon_form"));
+        org.junit.jupiter.api.Assertions.assertTrue(tag.getBoolean("bma_pokemon_shiny"));
+    }
+
+    @Test
     void resolveLoreComponentsSplitsMultilineValuesIntoSeparateLines() {
         List<Component> components = NeoForgeMenuRenderer.resolveLoreComponents(
             List.of("<gray>Linha 1\n<yellow>Linha 2", "<green>Linha 3"),

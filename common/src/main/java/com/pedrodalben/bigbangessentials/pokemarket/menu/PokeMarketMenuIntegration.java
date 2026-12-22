@@ -51,8 +51,8 @@ public final class PokeMarketMenuIntegration {
     };
     private static final Map<String, Set<String>> LEGACY_OFFICIAL_HASHES = Map.of(
         "pokemarket_main.yml", Set.of("2654466a89cae2c48fcee1f3ffb0fb016ffb309e71f37523659beab78c885883"),
-        "pokemarket_party.yml", Set.of("a53f54b1375f0dfed99486f5bf957999647531ff9bd57284f9bf63763c8076a7"),
-        "pokemarket_pc.yml", Set.of("15857615c44b3e3268d63e9caf048912816c8bb267e2388f1b9cd99e6592f616")
+        "pokemarket_party.yml", Set.of("5a23ed7064b389e299e1cf3a03f1a8eea87cf2d94424c60c36d6d30639252767", "a53f54b1375f0dfed99486f5bf957999647531ff9bd57284f9bf63763c8076a7"),
+        "pokemarket_pc.yml", Set.of("3e2e595c2191e1cf1b697074592be54d07851208c48243e45d8c87543fc2be9a", "15857615c44b3e3268d63e9caf048912816c8bb267e2388f1b9cd99e6592f616")
     );
 
     private PokeMarketMenuIntegration() {}
@@ -64,6 +64,9 @@ public final class PokeMarketMenuIntegration {
                 Path target = configDir.resolve(name);
                 byte[] bundled = bundled(name);
                 if (bundled == null || Files.exists(target) && !isOfficialLegacy(target, name)) {
+                    if (Files.exists(target) && (name.equals("pokemarket_party.yml") || name.equals("pokemarket_pc.yml"))) {
+                        upgradeSelectionPresentation(target);
+                    }
                     if (Files.exists(target) && isLegacySchema(target)) {
                         LOGGER.warn("PokéMarket menu {} is customized and was not overwritten; merge the schema-version 2 layout manually.", name);
                     }
@@ -78,6 +81,28 @@ public final class PokeMarketMenuIntegration {
             }
         } catch (Exception error) {
             LOGGER.error("Failed to prepare PokéMarket menus in {}", configDir, error);
+        }
+    }
+
+    /** Merge only recognized presentation lines; actions, slots and custom text remain byte-for-byte. */
+    static void upgradeSelectionPresentation(Path target) throws Exception {
+        String original = Files.readString(target);
+        int start = original.indexOf("dynamic-item-template:");
+        int end = original.indexOf("\npages:", start);
+        if (start < 0 || end < 0) return;
+        String block = original.substring(start, end);
+        String updated = block.replace("      - \"&7UUID: &f{pokemon_uuid}\"\n", "")
+            .replace("&7IVs perfeitos: &f{perfect_ivs}", "&7IVs perfeitos: &f{ivs_compact}")
+            .replace("      - \"&7IVs perfeitos: &f{ivs_compact}\"\n",
+                "      - \"&7IVs perfeitos: &f{ivs_compact}\"\n      - \"&7IVs: &f{ivs_detail}\"\n")
+            .replace("material-id: \"minecraft:player_head\"", "material-id: \"minecraft:paper\"");
+        // Do not duplicate detail on a subsequent startup.
+        updated = updated.replace("      - \"&7IVs: &f{ivs_detail}\"\n      - \"&7IVs: &f{ivs_detail}\"\n",
+            "      - \"&7IVs: &f{ivs_detail}\"\n");
+        updated = original.substring(0, start) + updated + original.substring(end);
+        if (!original.equals(updated)) {
+            Files.copy(target, target.resolveSibling(target.getFileName() + ".bak-" + Instant.now().toEpochMilli()));
+            Files.writeString(target, updated);
         }
     }
 
@@ -159,6 +184,7 @@ public final class PokeMarketMenuIntegration {
                     item.put("level", summary.level());
                     item.put("shiny", summary.shiny() ? "Sim" : "Não");
                     item.put("perfect_ivs", summary.perfectIvs());
+                    item.putAll(PokemonSelectionPresentation.values(reference.pokemon()));
                     items.add(item);
                 });
             }
@@ -877,6 +903,7 @@ public final class PokeMarketMenuIntegration {
                     item.put("pc_box", selectedBox + 1); item.put("pc_slot", pcSlot + 1); item.put("pokemon_uuid", reference.uuid().toString());
                     item.put("species", summary.species()); item.put("form", summary.form() == null ? "" : summary.form());
                     item.put("level", summary.level()); item.put("shiny", summary.shiny() ? "Sim" : "Não"); item.put("perfect_ivs", summary.perfectIvs());
+                    item.putAll(PokemonSelectionPresentation.values(reference.pokemon()));
                     items.add(item);
                 });
             }
