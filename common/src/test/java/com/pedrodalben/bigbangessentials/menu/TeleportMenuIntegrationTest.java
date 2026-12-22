@@ -95,6 +95,7 @@ public class TeleportMenuIntegrationTest {
 
         GlobalWarpsMenuDataProvider provider = new GlobalWarpsMenuDataProvider();
         ServerPlayer player = mock(ServerPlayer.class);
+        when(player.getUUID()).thenReturn(UUID.randomUUID());
         MenuContext context = new MenuContext(UUID.randomUUID(), "pt_BR", Collections.emptyMap(), null, "test", "test", UUID.randomUUID());
         PaginationRequest request = new PaginationRequest(1, 10);
 
@@ -106,6 +107,60 @@ public class TeleportMenuIntegrationTest {
         assertEquals("Spawn", spawnItem.get("warp_name"));
         assertEquals("minecraft:overworld", spawnItem.get("warp_world"));
         assertEquals("10.0", spawnItem.get("warp_x"));
+    }
+
+    @Test
+    public void configuredTitleNeverChangesCommandIdentifierOrOrder() {
+        var config = com.pedrodalben.bigbangessentials.config.ConfigManager.getInstance().getConfig(
+                com.pedrodalben.bigbangessentials.config.ConfigManager.MAIN_CONFIG);
+        var original = config.get("teleportation");
+        var tp = original != null && original.isJsonObject() ? original.deepCopy().getAsJsonObject() : new com.google.gson.JsonObject();
+        var settings = tp.has("warpSettings") ? tp.getAsJsonObject("warpSettings") : new com.google.gson.JsonObject();
+        settings.add("menuEntries", com.google.gson.JsonParser.parseString("""
+                {"barco":{"icon":"minecraft:oak_boat","title":"Zarpando","description":"Destino do barco."}}
+                """));
+        tp.add("warpSettings", settings);
+        config.add("teleportation", tp);
+        try {
+            var warpPlayer = mock(ServerPlayer.class);
+            when(warpPlayer.getUUID()).thenReturn(UUID.randomUUID());
+            when(mockWarpManager.getWarpNames()).thenReturn(List.of("sem_config", "barco"));
+            var loc = mock(TeleportLocation.class);
+            when(loc.getWorldName()).thenReturn("minecraft:overworld");
+            when(mockWarpManager.getWarp(anyString())).thenReturn(loc);
+            var result = new GlobalWarpsMenuDataProvider().provide(warpPlayer, null,
+                    new PaginationRequest(1, 1)).toCompletableFuture().join();
+            assertEquals(2, result.totalItems());
+            var item = result.items().getFirst();
+            assertEquals("barco", item.get("warp_name"));
+            assertEquals("barco", item.get("warp_id"));
+            assertEquals("Zarpando", item.get("warp_display_name"));
+            assertEquals("minecraft:oak_boat", item.get("warp_icon"));
+            assertEquals("Destino do barco.", item.get("warp_description"));
+            var second = new GlobalWarpsMenuDataProvider().provide(warpPlayer, null,
+                    new PaginationRequest(2, 1)).toCompletableFuture().join().items().getFirst();
+            assertEquals("sem_config", second.get("warp_id"));
+            assertEquals("minecraft:compass", second.get("warp_icon"));
+            assertEquals("Destino do servidor.", second.get("warp_description"));
+        } finally {
+            if (original == null) config.remove("teleportation"); else config.add("teleportation", original);
+        }
+    }
+
+    @Test
+    public void deniedWarpActionNeverTeleports() {
+        var adapter = mock(ExternalPermissionAdapter.class);
+        when(adapter.hasPermission(any(UUID.class), anyString())).thenReturn(false);
+        PermissionAPI.setExternalAdapter(adapter);
+        var player = mock(ServerPlayer.class);
+        when(player.getUUID()).thenReturn(UUID.randomUUID());
+        var context = new ActionContext(player, mock(MenuSession.class), mock(MenuDefinition.class),
+                mock(MenuPageDefinition.class), mock(MenuItemDefinition.class), MenuClickType.LEFT, null,
+                Map.of("warp-name", "barco"));
+        var result = new TeleportToWarpMenuAction().executeWithRunner(context, player, Runnable::run)
+                .toCompletableFuture().join();
+        assertEquals(ActionStatus.FAILED, result.status());
+        verify(mockWarpManager, never()).teleportToWarp(any(), anyString());
     }
 
     @Test

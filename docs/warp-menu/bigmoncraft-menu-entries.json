@@ -1,0 +1,393 @@
+{
+  "teleportation": {
+    "warpSettings": {
+      "menuEntries": {
+        "banco": {
+          "icon": "minecraft:gold_nugget",
+          "title": "Banco",
+          "description": "Troca de moedas."
+        },
+        "barco": {
+          "icon": "minecraft:oak_boat",
+          "title": "Barco",
+          "description": "Destino do barco."
+        },
+        "caixas": {
+          "icon": "minecraft:chest",
+          "title": "Caixas",
+          "description": "Acesse as caixas."
+        },
+        "centro": {
+          "icon": "minecraft:red_bed",
+          "title": "Centro Pokémon",
+          "description": "Atendimento Pokémon."
+        },
+        "laboratorio": {
+          "icon": "minecraft:brewing_stand",
+          "title": "Laboratório",
+          "description": "Licença de Explorador."
+        },
+        "contratos": {
+          "icon": "minecraft:writable_book",
+          "title": "Contratos",
+          "description": "Desafios do dia."
+        },
+        "dungeon": {
+          "icon": "minecraft:tripwire_hook",
+          "title": "Dungeon",
+          "description": "Encontre o Faroleiro."
+        },
+        "lojas": {
+          "icon": "minecraft:emerald",
+          "title": "Lojas",
+          "description": "Lojas de jogadores."
+        },
+        "pesca": {
+          "icon": "minecraft:fishing_rod",
+          "title": "Pesca",
+          "description": "Destino de pesca."
+        },
+        "arvorenatal": {
+          "icon": "minecraft:spruce_sapling",
+          "title": "Árvore de Natal",
+          "description": "Visite a árvore."
+        },
+        "praca": {
+          "icon": "minecraft:bell",
+          "title": "Praça",
+          "description": "Destino da praça."
+        },
+        "ginasio": {
+          "icon": "minecraft:iron_sword",
+          "title": "Ginásio",
+          "description": "Destino do ginásio."
+        },
+        "acampamento": {
+          "icon": "minecraft:campfire",
+          "title": "Acampamento",
+          "description": "Destino do servidor."
+        },
+        "agua": {
+          "icon": "minecraft:water_bucket",
+          "title": "Água",
+          "description": "Destino do servidor."
+        },
+        "arquibancada": {
+          "icon": "minecraft:oak_stairs",
+          "title": "Arquibancada",
+          "description": "Destino do servidor."
+        },
+        "basalto": {
+          "icon": "minecraft:basalt",
+          "title": "Basalto",
+          "description": "Destino do servidor."
+        },
+        "brejo": {
+          "icon": "minecraft:lily_pad",
+          "title": "Brejo",
+          "description": "Destino do servidor."
+        },
+        "copas": {
+          "icon": "minecraft:oak_leaves",
+          "title": "Copas",
+          "description": "Destino do servidor."
+        },
+        "copasplanta": {
+          "icon": "minecraft:oak_leaves",
+          "title": "Copas — Planta",
+          "description": "Destino do servidor."
+        },
+        "eclipse": {
+          "icon": "minecraft:compass",
+          "title": "Eclipse",
+          "description": "Destino do servidor."
+        },
+        "eletrico": {
+          "icon": "minecraft:lightning_rod",
+          "title": "Elétrico",
+          "description": "Destino do servidor."
+        },
+        "enxame": {
+          "icon": "minecraft:compass",
+          "title": "Enxame",
+          "description": "Destino do servidor."
+        },
+        "escavacao": {
+          "icon": "minecraft:iron_shovel",
+          "title": "Escavação",
+          "description": "Destino do servidor."
+        },
+        "escavacaoleste": {
+          "icon": "minecraft:iron_shovel",
+          "title": "Escavação Leste",
+          "description": "Destino do servidor."
+        },
+        "estacao": {
+          "icon": "minecraft:rail",
+          "title": "Estação",
+          "description": "Destino do servidor."
+        },
+        "estacaoeletrico": {
+          "icon": "minecraft:rail",
+          "title": "Estação — Elétrico",
+          "description": "Destino do servidor."
+        },
+        "estradas": {
+          "icon": "minecraft:dirt_path",
+          "title": "Estradas",
+          "description": "Destino do servidor."
+        },
+        "eventos": {
+          "icon": "minecraft:firework_rocket",
+          "title": "Eventos",
+          "description": "Destino do servidor."
+        },
+        "expedicoes": {
+          "icon": "minecraft:map",
+          "title": "Expedições",
+          "description": "Destino do servidor."
+        },
+        "fama": {
+          "icon": "minecraft:compass",
+          "title": "Fama",
+          "description": "Destino do servidor."
+        },
+        "fantasma": {
+          "icon": "minecraft:compass",
+          "title": "Fantasma",
+          "description": "Destino do servidor."
+        },
+        "farol": {
+          "icon": "minecraft:lantern",
+          "title": "Farol",
+          "description": "Destino do servidor."
+        },
+        "ferraria": {
+          "icon": "minecraft:anvil",
+          "title": "Ferraria",
+          "description": "Destino do servidor."
+        },
+        "ferrariarocha": {
+          "icon": "minecraft:anvil",
+          "title": "Ferraria — Rocha",
+          "description": "Destino do servidor."
+        },
+        "guardiao": {
+          "icon": "minecraft:compass",
+          "title": "Guardião",
+          "description": "Destino do servidor."
+        },
+        "inverno": {
+          "icon": "minecraft:snowball",
+          "title": "Inverno",
+          "description": "Destino do servidor."
+        },
+        "inscricoes": {
+          "icon": "minecraft:writable_book",
+          "title": "Inscrições",
+          "description": "Destino do servidor."
+        },
+        "lago": {
+          "icon": "minecraft:water_bucket",
+          "title": "Lago",
+          "description": "Destino do servidor."
+        },
+        "lagoagua": {
+          "icon": "minecraft:water_bucket",
+          "title": "Lago — Água",
+          "description": "Destino do servidor."
+        },
+        "lideres": {
+          "icon": "minecraft:compass",
+          "title": "Líderes",
+          "description": "Destino do servidor."
+        },
+        "liga": {
+          "icon": "minecraft:compass",
+          "title": "Liga",
+          "description": "Destino do servidor."
+        },
+        "mercado": {
+          "icon": "minecraft:emerald",
+          "title": "Mercado",
+          "description": "Destino do servidor."
+        },
+        "migracao": {
+          "icon": "minecraft:compass",
+          "title": "Migração",
+          "description": "Destino do servidor."
+        },
+        "migracaoleste": {
+          "icon": "minecraft:compass",
+          "title": "Migração Leste",
+          "description": "Destino do servidor."
+        },
+        "migracaooeste": {
+          "icon": "minecraft:compass",
+          "title": "Migração Oeste",
+          "description": "Destino do servidor."
+        },
+        "nevoa": {
+          "icon": "minecraft:compass",
+          "title": "Névoa",
+          "description": "Destino do servidor."
+        },
+        "nevoafantasma": {
+          "icon": "minecraft:compass",
+          "title": "Névoa — Fantasma",
+          "description": "Destino do servidor."
+        },
+        "pedreira": {
+          "icon": "minecraft:iron_pickaxe",
+          "title": "Pedreira",
+          "description": "Destino do servidor."
+        },
+        "pier": {
+          "icon": "minecraft:oak_boat",
+          "title": "Píer",
+          "description": "Destino do servidor."
+        },
+        "planta": {
+          "icon": "minecraft:oak_sapling",
+          "title": "Planta",
+          "description": "Destino do servidor."
+        },
+        "podio": {
+          "icon": "minecraft:gold_block",
+          "title": "Pódio",
+          "description": "Destino do servidor."
+        },
+        "pomar": {
+          "icon": "minecraft:apple",
+          "title": "Pomar",
+          "description": "Destino do servidor."
+        },
+        "ponte": {
+          "icon": "minecraft:oak_planks",
+          "title": "Ponte",
+          "description": "Destino do servidor."
+        },
+        "ponteliga": {
+          "icon": "minecraft:oak_planks",
+          "title": "Ponte da Liga",
+          "description": "Destino do servidor."
+        },
+        "portal": {
+          "icon": "minecraft:ender_pearl",
+          "title": "Portal",
+          "description": "Destino do servidor."
+        },
+        "pousada": {
+          "icon": "minecraft:red_bed",
+          "title": "Pousada",
+          "description": "Destino do servidor."
+        },
+        "pousadaagua": {
+          "icon": "minecraft:blue_bed",
+          "title": "Pousada — Água",
+          "description": "Destino do servidor."
+        },
+        "pousadaeletrico": {
+          "icon": "minecraft:yellow_bed",
+          "title": "Pousada — Elétrico",
+          "description": "Destino do servidor."
+        },
+        "pousadafantasma": {
+          "icon": "minecraft:purple_bed",
+          "title": "Pousada — Fantasma",
+          "description": "Destino do servidor."
+        },
+        "pousadaplanta": {
+          "icon": "minecraft:green_bed",
+          "title": "Pousada — Planta",
+          "description": "Destino do servidor."
+        },
+        "pousadarocha": {
+          "icon": "minecraft:gray_bed",
+          "title": "Pousada — Rocha",
+          "description": "Destino do servidor."
+        },
+        "pousadasombrio": {
+          "icon": "minecraft:black_bed",
+          "title": "Pousada — Sombrio",
+          "description": "Destino do servidor."
+        },
+        "raizes": {
+          "icon": "minecraft:oak_sapling",
+          "title": "Raízes",
+          "description": "Destino do servidor."
+        },
+        "ranking": {
+          "icon": "minecraft:gold_ingot",
+          "title": "Ranking",
+          "description": "Destino do servidor."
+        },
+        "receitas": {
+          "icon": "minecraft:book",
+          "title": "Receitas",
+          "description": "Destino do servidor."
+        },
+        "rocha": {
+          "icon": "minecraft:stone",
+          "title": "Rocha",
+          "description": "Destino do servidor."
+        },
+        "safari": {
+          "icon": "minecraft:compass",
+          "title": "Safari",
+          "description": "Destino do servidor."
+        },
+        "santuario": {
+          "icon": "minecraft:compass",
+          "title": "Santuário",
+          "description": "Destino do servidor."
+        },
+        "santuariosombrio": {
+          "icon": "minecraft:compass",
+          "title": "Santuário — Sombrio",
+          "description": "Destino do servidor."
+        },
+        "serra": {
+          "icon": "minecraft:stone",
+          "title": "Serra",
+          "description": "Destino do servidor."
+        },
+        "sombrio": {
+          "icon": "minecraft:compass",
+          "title": "Sombrio",
+          "description": "Destino do servidor."
+        },
+        "spawn": {
+          "icon": "minecraft:compass",
+          "title": "Spawn",
+          "description": "Destino do servidor."
+        },
+        "templo": {
+          "icon": "minecraft:compass",
+          "title": "Templo",
+          "description": "Destino do servidor."
+        },
+        "tempestade": {
+          "icon": "minecraft:lightning_rod",
+          "title": "Tempestade",
+          "description": "Destino do servidor."
+        },
+        "torneios": {
+          "icon": "minecraft:iron_sword",
+          "title": "Torneios",
+          "description": "Destino do servidor."
+        },
+        "vigia": {
+          "icon": "minecraft:spyglass",
+          "title": "Vigia",
+          "description": "Destino do servidor."
+        },
+        "elite": {
+          "icon": "minecraft:compass",
+          "title": "Elite",
+          "description": "Destino do servidor."
+        }
+      }
+    }
+  }
+}

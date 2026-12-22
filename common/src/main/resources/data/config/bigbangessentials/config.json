@@ -393,6 +393,8 @@
     },
     "warpSettings": {
       "warpSettings_comment": "Warp system configuration",
+      "menuEntries_comment": "Optional per-warp presentation keyed by the exact command ID: {icon, title, description, dimension}. Does not create or rename warps.",
+      "menuEntries": {},
       "allowPlayerWarps": true,
       "allowPlayerWarps_comment": "Allow players to create their own warps (requires permission).",
       "maxPlayerWarps": 3,

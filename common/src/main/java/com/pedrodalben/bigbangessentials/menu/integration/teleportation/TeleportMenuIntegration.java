@@ -151,12 +151,9 @@ public class TeleportMenuIntegration {
                "dynamic-item-template:\n" +
                "  item:\n" +
                "    material-id: \"{warp_icon}\"\n" +
-               "    display-name: \"<yellow>{warp_name}\"\n" +
+               "    display-name: \"<yellow>{warp_display_name}\"\n" +
                "    lore:\n" +
-               "      - \"<gray>Mundo: <white>{warp_world}\"\n" +
-               "      - \"<gray>Coordenadas: <white>{warp_x}, {warp_y}, {warp_z}\"\n" +
-               "      - \"\"\n" +
-               "      - \"<green>Clique para teleportar.\"\n" +
+               "      - \"<gray>{warp_description}\"\n" +
                "  actions:\n" +
                "    - type: \"teleport_warp\"\n" +
                "      params:\n" +
