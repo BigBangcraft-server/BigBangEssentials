@@ -43,7 +43,9 @@ O teste normal continua sem Cobblemon, validando também a inicialização opcio
 
 No Addons: `./gradlew build --offline --console=plain`, 177 testes. O candidato recompila c6cf056 com versão distinta `0.8.7-map.2+pokemarket.1`; não há alteração funcional do renderer do Addons.
 
-Limite: não executei um cliente conectado em mundo novo percorrendo /pokemarket → vender → equipe/PC → (+). Não há runner reproduzível de GameTest/cliente configurado neste checkout. A compilação e o teste isolado do Essentials usam a API Cobblemon 1.7.3 fixada no projeto, enquanto o backend já usa 1.8.4. O runtime final, os modelos das quatro espécies, a paginação interativa e a leitura dos seis IVs em janela estreita precisam de homologação com o par exato de JARs antes de liberar. Nenhuma transação foi realizada.
+Homologação visual posterior: o cliente real percorreu `/pokemarket` → venda → equipe e PC em laboratório reduzido com Cobblemon 1.8.4, Addons candidato nas duas pontas e Essentials build.1605. Foram confirmados retratos, resumo e seis IVs, ausência de UUID visível, Vulpix Alola shiny e a identidade interna de três seleções até confirmação/cancelamento. Voltar, Fechar e troca de caixa foram exercitados. As oito tabelas do PokéMarket terminaram vazias. Consulte [o registro de homologação](VISUAL_VALIDATION.md).
+
+Limites restantes: não foi executado o modpack completo nem foram homologadas as transações financeiras do Essentials inteiro em Cobblemon 1.8.4. Modelo ausente/cliente antigo não foram forçados no runtime. O título do PC ainda mostra índice interno (vazio/0/1); os registros e UUIDs selecionados estavam corretos. Nenhuma alteração de produção foi feita por esta correção; a instalação local do Addons no CurseForge foi feita separadamente por solicitação do usuário.
 
 ## Instalação após aprovação
 
