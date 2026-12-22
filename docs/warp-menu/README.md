@@ -8,7 +8,9 @@ Sem configuração: bússola, nome com inicial maiúscula e separadores legívei
 
 O exemplo cobre os nomes lidos do backend sem coordenadas. Banco, Centro Pokémon, Contratos, Laboratório, Dungeon e Lojas usam as definições da jornada/guia do Addons; destinos obscuros mantêm descrição neutra. Planta não foi chamado de Plantação: não há um warp `plantacao` no backend consultado. Os ícones são itens vanilla. Textos configurados são de administrador e seguem a formatação do template do Essentials.
 
-## Instalação futura, não executada
+## Instalação e atualização
+
+A instalação de 21/12/2026, sem reinício, está registrada em `DEPLOYMENT.md`. Para futuras atualizações:
 
 1. Em manutenção autorizada, faça backup do JAR Essentials atual, da configuração ativa e de `config/bigbangessentials/menus/warps_menu.yml`.
 2. Integre o commit desta branch à baseline atual de release antes de recompilar, preservando mudanças concorrentes. O JAR completo de desenvolvimento é evidência de compilação, não substituto automático do JAR em produção. Uma variante local baseada no JAR 1598 conserva as demais entradas e serve para ensaio/revisão.
