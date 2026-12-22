@@ -19,3 +19,11 @@ SHA256 `d07e2336c633878e2baaa3b757cd582d4426fabc1b6956bc0626718e18a7672b`.
 Baseline 1598 SHA256 `76417e41b630023dfe8595ca179484f22673e0eb676eafd94e64cf074355f7a7`.
 
 Capturas e relatórios XML ficam em `deliverables/`, fora do Git, no checkout isolado. Prévia principal: `warp-installed-client-scale2.png`; fallback: `warp-fallback-navigation.png`; paginação: `warp-page2.png`; escala 1: `warp-actual-scale1.png`.
+
+## Correção de visibilidade por permissão — 21/12/2026
+
+O provider agora aplica as mesmas permissões básicas e individuais da ação `teleport_warp` antes de ordenar, paginar e calcular o total. Warps sem localização válida também não entram no total. A permissão básica não libera todos os destinos quando `perWarpPermission` está habilitada; wildcard, alias básico e configuração sem permissões individuais preservam as regras de teleporte existentes. A checagem ao clicar permanece intacta.
+
+Passaram 19 testes focados (`TeleportMenuIntegrationTest`, `WarpMenuPresentationTest`, `GlobalWarpsVisibilityTest`) e a compilação/remapeamento Fabric. Os sete testes novos cobrem permissão individual, ausência de permissão básica, wildcard, configuração desativada, jogador ausente, totais e páginas filtrados e revogação com clique antigo negado.
+
+Verificação adicional com servidor Fabric real, LuckPerms e cliente de protocolo em rede isolada, sem capturas: `/warp` mostrou somente `barco`; após liberar `caixas`, mostrou `barco` e `caixas`; após revogar `barco`, mostrou somente `caixas`. O cliente recebeu os itens do menu pelo fluxo normal do comando. O laboratório foi encerrado. Este ensaio verifica os itens enviados pelo servidor; não repete a validação visual do renderer do Addons.

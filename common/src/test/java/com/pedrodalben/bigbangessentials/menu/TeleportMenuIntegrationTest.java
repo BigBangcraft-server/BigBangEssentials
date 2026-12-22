@@ -95,6 +95,7 @@ public class TeleportMenuIntegrationTest {
 
         GlobalWarpsMenuDataProvider provider = new GlobalWarpsMenuDataProvider();
         ServerPlayer player = mock(ServerPlayer.class);
+        when(player.getUUID()).thenReturn(UUID.randomUUID());
         MenuContext context = new MenuContext(UUID.randomUUID(), "pt_BR", Collections.emptyMap(), null, "test", "test", UUID.randomUUID());
         PaginationRequest request = new PaginationRequest(1, 10);
 
@@ -121,11 +122,13 @@ public class TeleportMenuIntegrationTest {
         tp.add("warpSettings", settings);
         config.add("teleportation", tp);
         try {
+            var warpPlayer = mock(ServerPlayer.class);
+            when(warpPlayer.getUUID()).thenReturn(UUID.randomUUID());
             when(mockWarpManager.getWarpNames()).thenReturn(List.of("sem_config", "barco"));
             var loc = mock(TeleportLocation.class);
             when(loc.getWorldName()).thenReturn("minecraft:overworld");
             when(mockWarpManager.getWarp(anyString())).thenReturn(loc);
-            var result = new GlobalWarpsMenuDataProvider().provide(mock(ServerPlayer.class), null,
+            var result = new GlobalWarpsMenuDataProvider().provide(warpPlayer, null,
                     new PaginationRequest(1, 1)).toCompletableFuture().join();
             assertEquals(2, result.totalItems());
             var item = result.items().getFirst();
@@ -134,7 +137,7 @@ public class TeleportMenuIntegrationTest {
             assertEquals("Zarpando", item.get("warp_display_name"));
             assertEquals("minecraft:oak_boat", item.get("warp_icon"));
             assertEquals("Destino do barco.", item.get("warp_description"));
-            var second = new GlobalWarpsMenuDataProvider().provide(mock(ServerPlayer.class), null,
+            var second = new GlobalWarpsMenuDataProvider().provide(warpPlayer, null,
                     new PaginationRequest(2, 1)).toCompletableFuture().join().items().getFirst();
             assertEquals("sem_config", second.get("warp_id"));
             assertEquals("minecraft:compass", second.get("warp_icon"));
