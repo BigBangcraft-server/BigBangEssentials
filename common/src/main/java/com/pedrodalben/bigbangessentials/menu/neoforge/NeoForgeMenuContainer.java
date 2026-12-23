@@ -107,6 +107,9 @@ public class NeoForgeMenuContainer extends AbstractContainerMenu {
         MenuPageDefinition page = menu.pages().get(session.getCurrentPageId());
         if (page == null) return;
 
+        if (NeoForgeMenuRenderer.counted(menu)
+                && menuInventory.getItem(slotId).isEmpty()) return;
+
         // Find clicked item definition
         MenuItemDefinition itemDef = null;
         for (MenuItemDefinition item : page.items().values()) {

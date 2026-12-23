@@ -219,6 +219,9 @@ public class MenuServiceImpl implements MenuService {
             inheritedBackStack == null ? new ArrayDeque<>() : new ArrayDeque<>(inheritedBackStack);
         if (!fromBack && previous.isPresent()) {
             MenuSession previousSession = previous.get();
+            // Keep the search page through listing -> review -> cancel -> back.
+            if (java.util.Set.of("pokemarket_detail", "pokemarket_buy_confirm", "pokemarket_filters", "pokemarket_species").contains(menuId)
+                    && previousSession.getBackStack() != null) history.addAll(previousSession.getBackStack());
             history.push(new MenuBackStackEntry(previousSession.getMenuId(), previousSession.getCurrentPageId(),
                 previousSession.getCurrentPageIndex(), previousSession.getContext()));
         }

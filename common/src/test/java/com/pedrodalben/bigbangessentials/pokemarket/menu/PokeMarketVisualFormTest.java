@@ -20,4 +20,19 @@ class PokeMarketVisualFormTest {
         assertEquals("", PokeMarketMenuIntegration.listingForm(listing(ListingType.POKEMON_TRADE, "{\"form\":\"alolan\"}")));
         assertEquals("", PokeMarketMenuIntegration.listingForm(listing(ListingType.MONEY, "{inválido")));
     }
+
+    @Test void countsOnlyEffectiveFiltersAndKeepsTheOrderVisible() {
+        var draft = new java.util.HashMap<String, Object>();
+        draft.put("min_ivs", 0);
+        draft.put("sort", "LEVEL_DESC");
+        PokeMarketMenuIntegration.decorateBrowseValues(draft);
+        assertEquals("", draft.get("filter_badge"));
+        assertEquals("Maior nível", draft.get("filter_summary"));
+        draft.put("shiny", "false");
+        draft.put("min_level", 1);
+        draft.put("max_level", 25);
+        PokeMarketMenuIntegration.decorateBrowseValues(draft);
+        assertEquals(" (2)", draft.get("filter_badge"));
+        assertEquals("Shiny: Não · Nv. 1-25 · Maior nível", draft.get("filter_summary"));
+    }
 }

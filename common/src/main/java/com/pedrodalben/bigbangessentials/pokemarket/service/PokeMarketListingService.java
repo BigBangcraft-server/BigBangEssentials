@@ -130,6 +130,14 @@ public final class PokeMarketListingService {
         return listings.findActivePage(filter, Math.max(0, page), Math.max(1, Math.min(45, size)));
     }
 
+    public CompletableFuture<java.util.List<PokeMarketListingRepository.Counted<ListingRecord>>> listingResults(ListingSearch filter, int page, int size) {
+        return listings.listingResults(filter, page, size);
+    }
+
+    public CompletableFuture<java.util.List<PokeMarketListingRepository.Counted<String>>> speciesResults(int page, int size) {
+        return listings.speciesResults(page, size);
+    }
+
     public CompletableFuture<java.util.List<String>> activeSpecies(int page, int size) {
         return listings.findActiveSpecies(page, size);
     }

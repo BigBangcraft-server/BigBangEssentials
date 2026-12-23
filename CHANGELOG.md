@@ -2,6 +2,11 @@
 
 All notable changes to the BigBangEssentials project will be documented in this file.
 
+## Unreleased
+
+- PokéMarket separates search filters from listings, preserves the selected page when returning from purchase review, and shows match counts and valid page controls. Optional phone layout hints also separate navigation from destinations and market records.
+- The server backs up recognized original browse, detail and species menus before migrating. Review custom YAML separately. No purchase protocol or database schema changes.
+
 ## [1.0.2.7] - 2026-06-28
 
 ### Added (P0 Remediation)

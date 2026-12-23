@@ -1,0 +1,65 @@
+id: pokemarket_filters
+schema-version: 2
+size: 27
+title: "&bFiltros"
+flags:
+  cache-rendered-items: false
+  prevent-item-take: true
+  close-on-world-change: true
+pages:
+  main:
+    default-page: true
+    items:
+      filters:
+        slot: 0
+        item:
+          material-id: "minecraft:hopper"
+          display-name: "&bEspécie: {context:filter_species}"
+          lore: ["&7Escolha pela lista A–Z."]
+        actions:
+          - type: "open_menu"
+            params: { menu-id: "pokemarket_species" }
+      type:
+        slot: 1
+        item: { material-id: "minecraft:emerald", display-name: "&aTipo: {context:filter_type}", lore: ["&7Alterna entre todos, venda e troca."] }
+        actions: [{ type: "pokemarket_filter_type" }]
+      shiny:
+        slot: 2
+        item: { material-id: "minecraft:glowstone", display-name: "&eShiny: {context:filter_shiny}", lore: ["&7Alterna entre todos, sim e não."] }
+        actions: [{ type: "pokemarket_filter_shiny" }]
+      levels:
+        slot: 3
+        item: { material-id: "minecraft:experience_bottle", display-name: "&bNível: {context:filter_level}", lore: ["&7Clique para alternar as faixas."] }
+        actions: [{ type: "pokemarket_filter_level" }]
+      ivs:
+        slot: 6
+        item: { material-id: "minecraft:diamond", display-name: "&bIVs: {context:filter_ivs}", lore: ["&7Alterna entre todos, 3 e 6 perfeitos."] }
+        actions: [{ type: "pokemarket_filter_ivs" }]
+      price_min:
+        slot: 4
+        item: { material-id: "minecraft:gold_nugget", display-name: "&6Preço mín.: {context:filter_min_price}", lore: ["&7Digite um valor no chat ou cancele."] }
+        actions:
+          - type: "pokemarket_filter_price"
+            params: { bound: "min" }
+      price_max:
+        slot: 5
+        item: { material-id: "minecraft:gold_ingot", display-name: "&6Preço máx.: {context:filter_max_price}", lore: ["&7Digite um valor no chat ou cancele."] }
+        actions:
+          - type: "pokemarket_filter_price"
+            params: { bound: "max" }
+      sort:
+        slot: 7
+        item: { material-id: "minecraft:paper", display-name: "&fOrdem: {context:filter_sort}", lore: ["&7Alterna recentes, preço e nível."] }
+        actions: [{ type: "pokemarket_filter_sort" }]
+      clear_filters:
+        slot: 22
+        item: { material-id: "minecraft:barrier", display-name: "&cLimpar" }
+        actions: [{ type: "pokemarket_filter_clear" }]
+      apply:
+        slot: 26
+        item: { material-id: "minecraft:lime_dye", display-name: "&aAplicar" }
+        actions: [{ type: "pokemarket_apply" }]
+      back:
+        slot: 18
+        item: { material-id: "minecraft:oak_door", display-name: "&cVoltar" }
+        actions: [{ type: "back_menu" }]

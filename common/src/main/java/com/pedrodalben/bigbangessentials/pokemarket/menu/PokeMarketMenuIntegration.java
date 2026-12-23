@@ -43,13 +43,16 @@ public final class PokeMarketMenuIntegration {
     private static final Logger LOGGER = LoggerFactory.getLogger(PokeMarketMenuIntegration.class);
     private static final String RESOURCE_ROOT = "/default-config/bigbangessentials/menus/";
     private static final String[] MENU_FILES = {
-        "pokemarket_main.yml", "pokemarket_browse.yml", "pokemarket_detail.yml", "pokemarket_buy_confirm.yml",
+        "pokemarket_main.yml", "pokemarket_browse.yml", "pokemarket_filters.yml", "pokemarket_detail.yml", "pokemarket_buy_confirm.yml",
         "pokemarket_sell_confirm.yml", "pokemarket_claims.yml", "pokemarket_notifications.yml", "pokemarket_species.yml",
         "pokemarket_records.yml", "pokemarket_admin.yml", "pokemarket_trade_requirements.yml",
         "pokemarket_trade_accept_confirm.yml", "pokemarket_party.yml", "pokemarket_pc.yml", "pokemarket_cancel_confirm.yml",
         "pokemarket_sell_source.yml", "pokemarket_account.yml"
     };
     private static final Map<String, Set<String>> LEGACY_OFFICIAL_HASHES = Map.of(
+        "pokemarket_species.yml", Set.of("1f0a68e030a945aecfb5317ce25c055e404af395641d40fc2f299f882cac85a0"),
+        "pokemarket_detail.yml", Set.of("c196c91e7c4bc7f998999ea14b05e3b9aef34091eed37efb7141fe8ce3432a2c"),
+        "pokemarket_browse.yml", Set.of("c070c7576000a6b26e50de9810ced778284752f96c9f6a2f1605e0105eb1a425", "11a3352154ae2deca38b37e105049d1113fd59384f5a34cc823eaa86d935e634"),
         "pokemarket_main.yml", Set.of("2654466a89cae2c48fcee1f3ffb0fb016ffb309e71f37523659beab78c885883"),
         "pokemarket_party.yml", Set.of("5a23ed7064b389e299e1cf3a03f1a8eea87cf2d94424c60c36d6d30639252767", "a53f54b1375f0dfed99486f5bf957999647531ff9bd57284f9bf63763c8076a7"),
         "pokemarket_pc.yml", Set.of("3e2e595c2191e1cf1b697074592be54d07851208c48243e45d8c87543fc2be9a", "15857615c44b3e3268d63e9caf048912816c8bb267e2388f1b9cd99e6592f616")
@@ -157,6 +160,8 @@ public final class PokeMarketMenuIntegration {
         menus.getActionRegistry().registerActionHandler("pokemarket_filter_sort", new FilterAction("pokemarket_filter_sort"));
         menus.getActionRegistry().registerActionHandler("pokemarket_filter_price", new PriceFilterAction());
         menus.getActionRegistry().registerActionHandler("pokemarket_filter_clear", new FilterClearAction());
+        menus.getActionRegistry().registerActionHandler("pokemarket_filters_open", new SearchAction(false));
+        menus.getActionRegistry().registerActionHandler("pokemarket_apply", new SearchAction(true));
         menus.getActionRegistry().registerActionHandler("pokemarket_browse_open", new BrowseOpenAction());
         menus.getActionRegistry().registerActionHandler("pokemarket_species_select", new SpeciesSelectAction());
         menus.getActionRegistry().registerActionHandler("pokemarket_records_open", new RecordsOpenAction());
@@ -292,7 +297,7 @@ public final class PokeMarketMenuIntegration {
             if (min != null) req.addProperty("level_min", min); if (max != null) req.addProperty("level_max", max); if (ivs != null && ivs > 0) req.addProperty("perfect_ivs_min", ivs);
             return PokeMarketManager.getInstance().tradeService().create(player, ref.get(), req, java.time.Duration.ofDays(3).toMillis()).thenApply(id -> {
                 refreshOpenMenus();
-                player.getServer().execute(() -> player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§aAnúncio de troca criado: " + id)));
+                player.getServer().execute(() -> player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§aAnúncio de troca criado.")));
                 return ActionExecutionResult.success();
             }).exceptionally(error -> ActionExecutionResult.failed("Falha ao criar troca: " + rootMessage(error)));
         }
@@ -327,13 +332,16 @@ public final class PokeMarketMenuIntegration {
 
         @Override public CompletionStage<MenuDataResult> provide(ServerPlayer player, MenuContext context, PaginationRequest request) {
             if (player == null || !PokeMarketManager.getInstance().isInitialized()) return CompletableFuture.completedFuture(new MenuDataResult(List.of(), 0));
-            return PokeMarketManager.getInstance().listingService().browsePage(search(context), zeroBasedPage(request), request.itemsPerPage()).thenApply(rows -> {
+            return PokeMarketManager.getInstance().listingService().listingResults(search(context), zeroBasedPage(request), request.itemsPerPage()).thenApply(rows -> {
                 List<Map<String, Object>> items = new ArrayList<>();
-                for (ListingRecord row : rows) {
+                for (var result : rows) {
+                    ListingRecord row = result.value();
                     Map<String, Object> item = new HashMap<>();
                     item.put("listing_id", row.id().toString());
                     item.put("species", row.species());
                     item.put("form", listingForm(row));
+                    item.put("variant", variant(row));
+                    item.put("offer", row.type() == ListingType.POKEMON_TRADE ? "Troca" : "Venda · " + itemPrice(row));
                     item.put("seller", row.sellerName());
                     item.put("level", row.level());
                     item.put("shiny", row.shiny() ? "Sim" : "Não");
@@ -342,7 +350,7 @@ public final class PokeMarketMenuIntegration {
                     item.put("price", row.price() == null ? "A combinar" : row.price().toPlainString());
                     items.add(item);
                 }
-                return new MenuDataResult(items, items.size());
+                return new MenuDataResult(items, rows.isEmpty() ? 0 : rows.getFirst().total());
             });
         }
     }
@@ -351,10 +359,10 @@ public final class PokeMarketMenuIntegration {
         @Override public String id() { return "pokemarket.species"; }
         @Override public CompletionStage<MenuDataResult> provide(ServerPlayer player, MenuContext context, PaginationRequest request) {
             if (player == null || !PokeMarketManager.getInstance().isInitialized()) return CompletableFuture.completedFuture(new MenuDataResult(List.of(), 0));
-            return PokeMarketManager.getInstance().listingService().activeSpecies(zeroBasedPage(request), request.itemsPerPage()).thenApply(rows -> {
+            return PokeMarketManager.getInstance().listingService().speciesResults(zeroBasedPage(request), request.itemsPerPage()).thenApply(rows -> {
                 List<Map<String, Object>> items = new ArrayList<>();
-                for (String species : rows) { Map<String, Object> item = new HashMap<>(); item.put("species", species); items.add(item); }
-                return new MenuDataResult(items, items.size());
+                for (var result : rows) { String species = result.value(); Map<String, Object> item = new HashMap<>(); item.put("species", species); items.add(item); }
+                return new MenuDataResult(items, rows.isEmpty() ? 0 : rows.getFirst().total());
             });
         }
     }
@@ -386,6 +394,39 @@ public final class PokeMarketMenuIntegration {
             .thenApply(result -> result.success() ? ActionExecutionResult.success() : ActionExecutionResult.failed(result.error()));
     }
 
+    // Replace a draft in place. Back always restores the original query and page.
+    private record SearchAction(boolean apply) implements MenuActionHandler {
+        @Override public String type() { return apply ? "pokemarket_apply" : "pokemarket_filters_open"; }
+        @Override public CompletionStage<ActionExecutionResult> execute(ActionContext context) {
+            var values = copyValues(context.context());
+            if (apply) {
+                BigDecimal min = decimal(values.get("min_price"));
+                BigDecimal max = decimal(values.get("max_price"));
+                if (min != null && max != null && min.compareTo(max) > 0) {
+                    context.player().sendSystemMessage(net.minecraft.network.chat.Component.literal("§eO preço mínimo deve ser menor ou igual ao máximo."));
+                    return replaceSearch(context, values, true);
+                }
+                return replaceSearch(context, values, false);
+            }
+            decorateBrowseValues(values);
+            return MenuSystem.getInstance().getMenuService().openMenu(context.player(), "pokemarket_filters",
+                new MenuContext(context.player().getUUID(), context.context().locale(), values, null, "pokemarket", "filters", UUID.randomUUID()))
+                .thenApply(result -> result.success() ? ActionExecutionResult.success() : ActionExecutionResult.failed(result.error()));
+        }
+    }
+
+    private static CompletionStage<ActionExecutionResult> replaceSearch(ActionContext context, Map<String, Object> values, boolean draft) {
+        var history = new java.util.ArrayDeque<>(context.session().getBackStack());
+        if (!history.isEmpty() && "pokemarket_filters".equals(history.peek().menuId())) history.pop();
+        if (!draft && !history.isEmpty() && "pokemarket_browse".equals(history.peek().menuId())) history.pop();
+        decorateBrowseValues(values);
+        return MenuSystem.getInstance().getMenuService().openMenuFromBack(context.player(),
+            draft ? "pokemarket_filters" : "pokemarket_browse", null, 1,
+            new MenuContext(context.player().getUUID(), context.context().locale(), values, null, "pokemarket",
+                draft ? "filters" : "browse", UUID.randomUUID()), history)
+            .thenApply(result -> result.success() ? ActionExecutionResult.success() : ActionExecutionResult.failed(result.error()));
+    }
+
     private static final class BrowseOpenAction implements MenuActionHandler {
         @Override public String type() { return "pokemarket_browse_open"; }
         @Override public CompletionStage<ActionExecutionResult> execute(ActionContext context) {
@@ -404,7 +445,7 @@ public final class PokeMarketMenuIntegration {
         if (value != null && !value.isBlank()) values.put(key, value);
     }
 
-    private static void decorateBrowseValues(Map<String, Object> values) {
+    static void decorateBrowseValues(Map<String, Object> values) {
         values.put("filter_species", text(values.get("species")).isBlank() ? "Todas" : text(values.get("species")));
         values.put("filter_type", switch (text(values.get("type"))) {
             case "MONEY" -> "Venda";
@@ -427,6 +468,20 @@ public final class PokeMarketMenuIntegration {
             case "LEVEL_DESC" -> "Maior nível";
             default -> "Mais recentes";
         });
+        List<String> active = new ArrayList<>();
+        for (String key : List.of("species", "type", "shiny", "level", "ivs", "min_price", "max_price")) {
+            String value = text(values.get("filter_" + key));
+            if (!List.of("Todas", "Todos", "Qualquer").contains(value)) active.add(switch (key) {
+                case "shiny" -> "Shiny: " + value;
+                case "level" -> "Nv. " + value;
+                case "min_price" -> "De " + value;
+                case "max_price" -> "Até " + value;
+                default -> value;
+            });
+        }
+        values.put("filter_badge", active.isEmpty() ? "" : " (" + active.size() + ")");
+        active.add(text(values.get("filter_sort")));
+        values.put("filter_summary", String.join(" · ", active));
     }
 
     private static String levelRange(Map<String, Object> values) {
@@ -475,13 +530,13 @@ public final class PokeMarketMenuIntegration {
                 ListingSearch.Sort current; try { current = ListingSearch.Sort.valueOf(text(values.get("sort"))); } catch (Exception ignored) { current = ListingSearch.Sort.NEWEST; }
                 ListingSearch.Sort[] all = ListingSearch.Sort.values(); values.put("sort", all[(current.ordinal() + 1) % all.length].name());
             }
-            return openBrowse(context.player(), context.context(), values);
+            return replaceSearch(context, values, "filters".equals(context.context().sourceCommand()));
         }
     }
 
     private static final class FilterClearAction implements MenuActionHandler {
         @Override public String type() { return "pokemarket_filter_clear"; }
-        @Override public CompletionStage<ActionExecutionResult> execute(ActionContext context) { return openBrowse(context.player(), context.context(), new HashMap<>()); }
+        @Override public CompletionStage<ActionExecutionResult> execute(ActionContext context) { return replaceSearch(context, new HashMap<>(), "pokemarket_filters".equals(context.menu().id())); }
     }
 
     private static final class PriceFilterAction implements MenuActionHandler {
@@ -493,8 +548,8 @@ public final class PokeMarketMenuIntegration {
             requestPrice(context.player(), "§eDigite o preço " + ("max".equals(bound) ? "máximo" : "mínimo") + " ou §ccancel§e.", price -> {
                 Map<String, Object> values = copyValues(context.context());
                 values.put("max".equals(bound) ? "max_price" : "min_price", price.toPlainString());
-                openBrowse(context.player(), context.context(), values);
-            }, () -> openBrowse(context.player(), context.context(), previous), () -> openBrowse(context.player(), context.context(), previous));
+                replaceSearch(context, values, "filters".equals(context.context().sourceCommand()));
+            }, () -> replaceSearch(context, previous, "filters".equals(context.context().sourceCommand())), () -> replaceSearch(context, previous, "filters".equals(context.context().sourceCommand())));
             return CompletableFuture.completedFuture(ActionExecutionResult.success());
         }
     }
@@ -509,7 +564,7 @@ public final class PokeMarketMenuIntegration {
                     new MenuContext(context.player().getUUID(), "pt_BR", values, null, "pokemarket", "trade", UUID.randomUUID()))
                     .thenApply(result -> result.success() ? ActionExecutionResult.success() : ActionExecutionResult.failed(result.error()));
             }
-            return openBrowse(context.player(), context.context(), values);
+            return replaceSearch(context, values, "filters".equals(context.context().sourceCommand()));
         }
     }
 
@@ -529,11 +584,11 @@ public final class PokeMarketMenuIntegration {
             if (player == null || !PokeMarketManager.getInstance().isInitialized()) return CompletableFuture.completedFuture(new MenuDataResult(List.of(), 0));
             String type = text(context == null || context.values() == null ? null : context.values().get("record_type"));
             String sql = switch (type) {
-                case "listings" -> "SELECT id,species,status,price FROM bbe_pokemarket_listings WHERE seller_uuid=? AND status IN ('ACTIVE','RESERVED') ORDER BY created_at DESC LIMIT ? OFFSET ?";
-                case "history" -> "SELECT id,species,status,price FROM bbe_pokemarket_listings WHERE seller_uuid=? OR buyer_uuid=? ORDER BY created_at DESC LIMIT ? OFFSET ?";
-                case "purchases" -> "SELECT id,listing_id,status,gross_amount AS price FROM bbe_pokemarket_purchase_operations WHERE buyer_uuid=? ORDER BY updated_at DESC LIMIT ? OFFSET ?";
-                case "sales" -> "SELECT id,listing_id,status,seller_net_amount AS price FROM bbe_pokemarket_purchase_operations WHERE seller_uuid=? ORDER BY updated_at DESC LIMIT ? OFFSET ?";
-                case "trades" -> "SELECT id,listing_id,status,NULL AS price FROM bbe_pokemarket_trade_operations WHERE seller_uuid=? OR buyer_uuid=? ORDER BY updated_at DESC LIMIT ? OFFSET ?";
+                case "listings" -> "SELECT COUNT(*) OVER() AS result_count,id,species,status,price FROM bbe_pokemarket_listings WHERE seller_uuid=? AND status IN ('ACTIVE','RESERVED') ORDER BY created_at DESC LIMIT ? OFFSET ?";
+                case "history" -> "SELECT COUNT(*) OVER() AS result_count,id,species,status,price FROM bbe_pokemarket_listings WHERE seller_uuid=? OR buyer_uuid=? ORDER BY created_at DESC LIMIT ? OFFSET ?";
+                case "purchases" -> "SELECT COUNT(*) OVER() AS result_count,id,listing_id,status,gross_amount AS price FROM bbe_pokemarket_purchase_operations WHERE buyer_uuid=? ORDER BY updated_at DESC LIMIT ? OFFSET ?";
+                case "sales" -> "SELECT COUNT(*) OVER() AS result_count,id,listing_id,status,seller_net_amount AS price FROM bbe_pokemarket_purchase_operations WHERE seller_uuid=? ORDER BY updated_at DESC LIMIT ? OFFSET ?";
+                case "trades" -> "SELECT COUNT(*) OVER() AS result_count,id,listing_id,status,NULL AS price FROM bbe_pokemarket_trade_operations WHERE seller_uuid=? OR buyer_uuid=? ORDER BY updated_at DESC LIMIT ? OFFSET ?";
                 default -> null;
             };
             if (sql == null) return CompletableFuture.completedFuture(new MenuDataResult(List.of(), 0));
@@ -544,11 +599,12 @@ public final class PokeMarketMenuIntegration {
                 s.setInt(next + 1, size); s.setInt(next + 2, offset);
             }, r -> {
                 Map<String, Object> row = new HashMap<>(); row.put("record_id", r.getString("id")); row.put("record_type", type);
-                row.put("subject", "listings".equals(type) || "history".equals(type) ? r.getString("species") : r.getString("listing_id"));
+                row.put("subject", "listings".equals(type) || "history".equals(type) ? r.getString("species") : "trades".equals(type) ? "Troca" : "sales".equals(type) ? "Venda" : "Compra");
                 row.put("status", r.getString("status")); row.put("price", r.getBigDecimal("price") == null ? "-" : r.getBigDecimal("price").toPlainString());
                 row.put("action_hint", "listings".equals(type) ? "Clique para cancelar" : "Somente consulta");
+                row.put("result_count", r.getInt("result_count"));
                 return row;
-            }).thenApply(rows -> new MenuDataResult(rows, rows.size()));
+            }).thenApply(rows -> new MenuDataResult(rows, rows.isEmpty() ? 0 : (int) rows.getFirst().get("result_count")));
         }
     }
 
@@ -664,6 +720,7 @@ public final class PokeMarketMenuIntegration {
                 values.put("listing_id", row.id().toString()); values.put("seller_uuid", row.seller().toString());
                 values.put("species", row.species()); values.put("seller", row.sellerName());
                 values.put("form", listingForm(row));
+                values.put("variant", variant(row));
                 values.put("level", row.level()); values.put("shiny", row.shiny() ? "Sim" : "Não"); values.put("perfect_ivs", row.perfectIvs());
                 values.put("price", row.price() == null ? "Troca" : row.price().toPlainString());
                 values.put("listing_kind", row.type() == ListingType.POKEMON_TRADE ? "Troca" : "Venda");
@@ -674,6 +731,15 @@ public final class PokeMarketMenuIntegration {
                     .thenApply(result -> result.success() ? ActionExecutionResult.success() : ActionExecutionResult.failed(result.error()));
             });
         }
+    }
+
+    private static String itemPrice(ListingRecord row) {
+        return row.price() == null ? "Indisponível" : row.price().toPlainString() + " coins";
+    }
+
+    private static String variant(ListingRecord row) {
+        String form = listingForm(row);
+        return form.isBlank() || "normal".equalsIgnoreCase(form) ? "" : " · " + form;
     }
 
     static String listingForm(ListingRecord row) {
@@ -803,7 +869,7 @@ public final class PokeMarketMenuIntegration {
             return PokeMarketManager.getInstance().listingService().create(player, ref.get(), price, java.time.Duration.ofDays(3).toMillis())
                 .thenApply(id -> {
                     refreshOpenMenus();
-                    player.getServer().execute(() -> player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§aAnúncio criado: " + id)));
+                    player.getServer().execute(() -> player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§aAnúncio criado.")));
                     MenuSystem.getInstance().getMenuService().openMenu(player, "pokemarket_records",
                         new MenuContext(player.getUUID(), "pt_BR", Map.of("record_type", "listings"), null, "pokemarket", "records", UUID.randomUUID()));
                     return ActionExecutionResult.success();

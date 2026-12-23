@@ -14,7 +14,6 @@ dynamic-item-template:
   item:
     material-id: "minecraft:player_head"
     display-name: "&b{species}"
-    lore: ["&7Ver anúncios ativos desta espécie.", "", "&eClique para selecionar"]
   actions:
     - type: "pokemarket_species_select"
       params: { species: "{species}" }

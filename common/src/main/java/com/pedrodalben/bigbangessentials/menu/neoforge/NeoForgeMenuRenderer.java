@@ -32,6 +32,9 @@ import java.util.regex.Pattern;
 
 public class NeoForgeMenuRenderer {
 
+    private static final java.util.Set<String> COUNTED = java.util.Set.of(
+        "pokemarket.listings", "pokemarket.species", "pokemarket.records", "warps.global", "homes.player", "pwarps.public");
+
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(NeoForgeMenuRenderer.class);
     private static final Pattern PLACEHOLDER_ONLY_LINE = Pattern.compile("^\\s*\\{[^{}]+}\\s*$");
 
@@ -56,7 +59,7 @@ public class NeoForgeMenuRenderer {
         inv.clearContent();
         session.getSlotPlaceholderOverrides().clear();
 
-        renderStaticPage(player, session, menu, context);
+        renderStaticPage(player, session, menu, context, -1);
 
         if (menu.pagination() != null && menu.pagination().enabled()) {
             String source = menu.pagination().source();
@@ -80,6 +83,14 @@ public class NeoForgeMenuRenderer {
                             LOGGER.error("Failed to render paginated menu items from '{}'", source, error);
                             return;
                         }
+                        if (COUNTED.contains(source) && result != null) {
+                            if (pageIdx > 1 && result.items().isEmpty()) {
+                                session.setCurrentPageIndex(1);
+                                renderPage(player, session, menu, context);
+                                return;
+                            }
+                            renderStaticPage(player, session, menu, context, result.totalItems());
+                        }
                         applyPaginatedItems(player, session, menu, context, result, source);
                     }));
                 } catch (Exception e) {
@@ -89,7 +100,13 @@ public class NeoForgeMenuRenderer {
         }
     }
 
-    private void renderStaticPage(ServerPlayer player, MenuSession session, MenuDefinition menu, MenuContext context) {
+    static boolean counted(MenuDefinition menu) {
+        var pagination = menu.pagination();
+        return pagination != null && pagination.enabled() && pagination.source() != null
+            && COUNTED.contains(pagination.source()) && !pagination.contentSlots().isEmpty();
+    }
+
+    private void renderStaticPage(ServerPlayer player, MenuSession session, MenuDefinition menu, MenuContext context, int total) {
         NeoForgeMenuContainer container = (NeoForgeMenuContainer) session.getContainerMenu();
         if (container == null) return;
         SimpleContainer inv = container.getMenuInventory();
@@ -106,7 +123,47 @@ public class NeoForgeMenuRenderer {
                     return;
                 }
 
-                ItemStack stack = buildItemStack(itemDef, player, context);
+                MenuContext display = context;
+                if (counted(menu)) {
+                    int index = session.getCurrentPageIndex();
+                    int size = menu.pagination().contentSlots().size();
+                    boolean filtered = context.values() != null && !String.valueOf(context.values().getOrDefault("filter_badge", "")).isBlank();
+                    if ((("previous".equals(id) || "prev_btn".equals(id)) && (index <= 1 || total < 0)) || (("next".equals(id) || "next_btn".equals(id)) && (long) index * size >= total)
+                            || ("clear_filters".equals(id) && !filtered && "pokemarket_browse".equals(menu.id())
+                            && page.items().containsKey("search"))) {
+                        for (int slot : itemDef.slotBinding().slots())
+                            if (slot >= 0 && slot < inv.getContainerSize()) inv.setItem(slot, ItemStack.EMPTY);
+                        return;
+                    }
+                    if ("results".equals(id) && "pokemarket_browse".equals(menu.id())) {
+                        var values = new HashMap<String, Object>(context.values());
+                        values.put("result_label", total < 0 ? "Buscando…" : total == 0 ? "Nenhum anúncio"
+                            : total + (total == 1 ? " anúncio" : " anúncios") + (total > size ? " · " + index + "/" + ((total + size - 1) / size) : ""));
+                        display = new MenuContext(context.playerId(), context.locale(), values, context.placeholderOverrides(),
+                            context.sourceModule(), context.sourceCommand(), context.correlationId());
+                    }
+                }
+                ItemStack stack = buildItemStack(itemDef, player, display);
+                if (menu.id().startsWith("pokemarket_") || counted(menu)) {
+                    String role = switch (id) {
+                        case "previous", "next", "back", "close", "apply", "clear_filters", "results", "search" -> id;
+                        case "prev_btn" -> "previous";
+                        case "next_btn" -> "next";
+                        case "back_btn" -> "back";
+                        case "listings", "purchases", "sales", "trades", "history" ->
+                            !"pokemarket_records".equals(menu.id()) ? "" :
+                                id.equals(context.values().get("record_type")) ? "selected" : "tab";
+                        case "cancel" -> "pokemarket_buy_confirm".equals(menu.id()) ? "back" : "";
+                        case "buy", "trade_party", "trade_pc" -> "action";
+                        case "confirm" -> "pokemarket_buy_confirm".equals(menu.id()) ? "action" : "";
+                        default -> switch (menu.id()) {
+                            case "pokemarket_filters" -> "field";
+                            case "pokemarket_detail", "pokemarket_buy_confirm" -> "info";
+                            default -> "";
+                        };
+                    };
+                    if (!role.isEmpty()) markRole(stack, role);
+                }
                 if ("pokemarket_detail".equals(menu.id()) && "pokemon".equals(id)) {
                     markPokemon(stack, context.values());
                 }
@@ -175,9 +232,16 @@ public class NeoForgeMenuRenderer {
                 if (java.util.Set.of("pokemarket.party", "pokemarket.pc", "pokemarket.listings", "pokemarket.species").contains(source)) {
                     markPokemon(stack, itemData);
                 }
+                if ("pokemarket.listings".equals(source)) markRole(stack, "listing");
                 inv.setItem(slot, stack);
             }
         }
+    }
+
+    private static void markRole(ItemStack stack, String role) {
+        var data = stack.getOrDefault(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
+        data.putString("bma_role", role);
+        stack.set(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(data));
     }
 
     static void markPokemon(ItemStack stack, Map<?, ?> values) {

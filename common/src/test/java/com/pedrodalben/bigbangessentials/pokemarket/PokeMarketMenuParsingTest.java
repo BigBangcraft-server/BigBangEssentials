@@ -23,7 +23,7 @@ class PokeMarketMenuParsingTest {
 
     @Test
     void bundledMenusAreValid() throws Exception {
-        List<String> menus = List.of("pokemarket_main", "pokemarket_browse", "pokemarket_detail", "pokemarket_buy_confirm",
+        List<String> menus = List.of("pokemarket_main", "pokemarket_browse", "pokemarket_filters", "pokemarket_detail", "pokemarket_buy_confirm",
             "pokemarket_sell_confirm", "pokemarket_claims", "pokemarket_notifications", "pokemarket_species", "pokemarket_records", "pokemarket_admin", "pokemarket_trade_requirements", "pokemarket_trade_accept_confirm", "pokemarket_party", "pokemarket_pc", "pokemarket_cancel_confirm", "pokemarket_sell_source", "pokemarket_account");
         YamlMenuParser parser = new YamlMenuParser();
         for (String id : menus) {
@@ -74,6 +74,21 @@ class PokeMarketMenuParsingTest {
             assertEquals("context_equals", items.get("own_listing").renderConditions().get(0).type());
         } finally {
             Files.deleteIfExists(file);
+        }
+    }
+
+    @Test
+    void browseSeparatesSearchFromListings() throws Exception {
+        for (String page : List.of("browse", "filters")) {
+            try (InputStream stream = getClass().getResourceAsStream("/default-config/bigbangessentials/menus/pokemarket_" + page + ".yml")) {
+                String yaml = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                boolean browsing = page.equals("browse");
+                assertEquals(browsing, yaml.contains("pokemarket_listing_detail"));
+                assertEquals(browsing, yaml.contains("pokemarket_filters_open"));
+                assertEquals(!browsing, yaml.contains("pokemarket_filter_ivs"));
+                assertEquals(!browsing, yaml.contains("pokemarket_apply"));
+                assertEquals(false, yaml.contains("pokemarket_buy"));
+            }
         }
     }
 }

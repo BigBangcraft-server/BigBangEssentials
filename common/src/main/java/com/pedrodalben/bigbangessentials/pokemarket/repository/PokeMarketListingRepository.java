@@ -47,8 +47,14 @@ public final class PokeMarketListingRepository {
     }
 
     public CompletableFuture<List<ListingRecord>> findActivePage(ListingSearch filter, int page, int size) {
+        return listingResults(filter, page, size).thenApply(rows -> rows.stream().map(Counted::value).toList());
+    }
+
+    public record Counted<T>(T value, int total) {}
+
+    public CompletableFuture<List<Counted<ListingRecord>>> listingResults(ListingSearch filter, int page, int size) {
         ListingSearch safe = filter == null ? ListingSearch.empty() : filter;
-        StringBuilder sql = new StringBuilder("SELECT * FROM bbe_pokemarket_listings WHERE status='ACTIVE' AND expires_at>? ");
+        StringBuilder sql = new StringBuilder("SELECT *, COUNT(*) OVER() AS result_count FROM bbe_pokemarket_listings WHERE status='ACTIVE' AND expires_at>? ");
         List<Object> values = new java.util.ArrayList<>(); values.add(System.currentTimeMillis());
         if (safe.species() != null && !safe.species().isBlank()) { sql.append("AND LOWER(species)=LOWER(?) "); values.add(safe.species()); }
         if (safe.type() != null) { sql.append("AND listing_type=? "); values.add(safe.type().name()); }
@@ -63,7 +69,7 @@ public final class PokeMarketListingRepository {
             case PRICE_DESC -> "price DESC, created_at DESC";
             case LEVEL_DESC -> "level DESC, created_at DESC";
             case NEWEST -> "created_at DESC";
-        }).append(" LIMIT ? OFFSET ?");
+        }).append(", id ASC LIMIT ? OFFSET ?");
         int bounded = Math.max(1, Math.min(size, 100));
         return database.getExecutor().queryList("pokemarket.listing.filtered-page", sql.toString(), s -> {
             int i = 1;
@@ -75,12 +81,16 @@ public final class PokeMarketListingRepository {
                 else if (value instanceof BigDecimal v) s.setBigDecimal(i++, v);
             }
             s.setInt(i++, bounded); s.setInt(i, Math.max(0, page) * bounded);
-        }, this::map);
+        }, r -> new Counted<>(map(r), r.getInt("result_count")));
     }
 
     public CompletableFuture<List<String>> findActiveSpecies(int page, int size) {
+        return speciesResults(page, size).thenApply(rows -> rows.stream().map(Counted::value).toList());
+    }
+
+    public CompletableFuture<List<Counted<String>>> speciesResults(int page, int size) {
         int bounded = Math.max(1, Math.min(size, 100));
-        return database.getExecutor().queryList("pokemarket.listing.species", "SELECT DISTINCT species FROM bbe_pokemarket_listings WHERE status='ACTIVE' AND expires_at>? ORDER BY species LIMIT ? OFFSET ?", s -> { s.setLong(1, System.currentTimeMillis()); s.setInt(2, bounded); s.setInt(3, Math.max(0, page) * bounded); }, r -> r.getString(1));
+        return database.getExecutor().queryList("pokemarket.listing.species", "SELECT species, COUNT(*) OVER() AS result_count FROM bbe_pokemarket_listings WHERE status='ACTIVE' AND expires_at>? GROUP BY species ORDER BY species LIMIT ? OFFSET ?", s -> { s.setLong(1, System.currentTimeMillis()); s.setInt(2, bounded); s.setInt(3, Math.max(0, page) * bounded); }, r -> new Counted<>(r.getString(1), r.getInt("result_count")));
     }
 
     public CompletableFuture<Boolean> reserveAtomically(UUID id, UUID buyer) {
