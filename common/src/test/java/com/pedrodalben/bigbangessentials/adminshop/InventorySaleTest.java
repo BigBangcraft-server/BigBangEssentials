@@ -19,6 +19,37 @@ class InventorySaleTest {
         p.sellPrice = new BigDecimal("0.11");
     }
 
+    @Test void gymGateHasOneCompatibleInjectionPoint() throws ReflectiveOperationException {
+        var type = AdminShopTransactionService.class;
+        assertEquals(1, Arrays.stream(type.getDeclaredMethods())
+                .filter(m -> m.getName().equals("runSingleTransactionPipeline")).count());
+        var method = type.getDeclaredMethod("runSingleTransactionPipeline", net.minecraft.server.level.ServerPlayer.class,
+                String.class, AdminShopTransactionService.Operation.class, int.class);
+        assertFalse(java.lang.reflect.Modifier.isStatic(method.getModifiers()));
+        assertEquals(java.util.concurrent.CompletableFuture.class, method.getReturnType());
+    }
+
+    @Test void quotesStaySeparateButShareTheProductQueue() throws ReflectiveOperationException {
+        var type = AdminShopTransactionService.class;
+        var root = AdminShopTransactionService.getInstance();
+        var constructor = type.getDeclaredConstructor(type, InventorySale.Line.class);
+        constructor.setAccessible(true);
+        var queue = type.getDeclaredField("productQueues");
+        var quote = type.getDeclaredField("quote");
+        queue.setAccessible(true);
+        quote.setAccessible(true);
+        var first = new InventorySale.Line("stone", "minecraft:stone", "Stone", 70, 70, 64,
+                BigDecimal.ONE, 2, RoundingMode.HALF_UP);
+        var second = first.after(64);
+        var a = constructor.newInstance(root, first);
+        var b = constructor.newInstance(root, second);
+        assertSame(queue.get(root), queue.get(a));
+        assertSame(queue.get(root), queue.get(b));
+        assertNull(quote.get(root));
+        assertSame(first, quote.get(a));
+        assertSame(second, quote.get(b));
+    }
+
     @Test void excludesIneligibleProducts() {
         p.sellEnabled = false;
         assertNull(InventorySale.offer(p, 3, 0, n -> true));

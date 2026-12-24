@@ -30,9 +30,25 @@ public final class AdminShopTransactionService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AdminShopTransactionService.class);
     private static final AdminShopTransactionService INSTANCE = new AdminShopTransactionService();
-    private final AdminShopManager manager = AdminShopManager.getInstance();
-    private final GemsServiceImpl gems = new GemsServiceImpl();
-    private final Map<String, CompletableFuture<?>> productQueues = new ConcurrentHashMap<>();
+    private final AdminShopManager manager;
+    private final GemsServiceImpl gems;
+    private final Map<String, CompletableFuture<?>> productQueues;
+    private final InventorySale.Line quote;
+
+    public AdminShopTransactionService() {
+        manager = AdminShopManager.getInstance();
+        gems = new GemsServiceImpl();
+        productQueues = new ConcurrentHashMap<>();
+        quote = null;
+    }
+
+    // Scope the immutable quote to one sale, sharing the original queue and services across all callers.
+    private AdminShopTransactionService(AdminShopTransactionService owner, InventorySale.Line quote) {
+        manager = owner.manager;
+        gems = owner.gems;
+        productQueues = owner.productQueues;
+        this.quote = quote;
+    }
 
     public static AdminShopTransactionService getInstance() { return INSTANCE; }
     static String currencyPermission(String currency) { return "bigbangessentials.adminshop." + currency; }
@@ -42,15 +58,16 @@ public final class AdminShopTransactionService {
     }
 
     public CompletableFuture<Result> executeAsync(ServerPlayer player, String productId, Operation operation, int quantity) {
-        return enqueue(player, productId, operation, quantity, null);
+        return enqueue(player, productId, operation, quantity);
     }
 
     CompletableFuture<Result> sellQuoted(ServerPlayer player, InventorySale.Line quote) {
-        return enqueue(player, quote.product(), Operation.SELL, Math.min(quote.batch(), quote.count()), quote);
+        return new AdminShopTransactionService(this, quote)
+                .enqueue(player, quote.product(), Operation.SELL, Math.min(quote.batch(), quote.count()));
     }
 
     private CompletableFuture<Result> enqueue(ServerPlayer player, String productId, Operation operation,
-                                               int quantity, InventorySale.Line quote) {
+                                               int quantity) {
         if (player == null) return CompletableFuture.completedFuture(fail("§cJogador indisponível."));
         if (manager.getStateStatus() == AdminShopManager.StateStatus.ERROR || manager.getStateStatus() == AdminShopManager.StateStatus.DATABASE_UNAVAILABLE) {
             return CompletableFuture.completedFuture(fail("§cO AdminShop está indisponível no momento."));
@@ -62,7 +79,7 @@ public final class AdminShopTransactionService {
             CompletableFuture<?> previous = (currentQueue != null) ? currentQueue : CompletableFuture.completedFuture(null);
 
             CompletableFuture<Void> myTurn = previous.handle((ignored, err) -> null)
-                    .thenCompose(ignored -> onServer(player, () -> runSingleTransactionPipeline(player, productId, operation, quantity, quote))
+                    .thenCompose(ignored -> onServer(player, () -> runSingleTransactionPipeline(player, productId, operation, quantity))
                             .thenCompose(future -> future))
                     .handle((res, err) -> {
                         if (err != null) {
@@ -91,7 +108,8 @@ public final class AdminShopTransactionService {
         return resultFuture;
     }
 
-    private CompletableFuture<Result> runSingleTransactionPipeline(ServerPlayer player, String productId, Operation operation, int quantity, InventorySale.Line quote) {
+    // BigBangGyms AdminShopGate injects at HEAD by name. Keep exactly this descriptor for every sale and purchase.
+    private CompletableFuture<Result> runSingleTransactionPipeline(ServerPlayer player, String productId, Operation operation, int quantity) {
         if (quote != null && (!InventorySale.online(player) || !InventorySale.quote(player).lines().contains(quote)))
             return CompletableFuture.completedFuture(fail("§eInventário ou loja mudou. Confira os valores novamente."));
         if (productId == null || operation == null) return CompletableFuture.completedFuture(fail("§cOperação indisponível."));
