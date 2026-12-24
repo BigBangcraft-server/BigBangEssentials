@@ -1364,6 +1364,7 @@ public class BigBangEssentials {
 
         if (ModuleManager.getInstance().isActive("adminshop")) {
             registry.registerCommand("shop", "Open the administrative money shop");
+            registry.registerCommand("sellall", "Review inventory sales at the money shop");
             registry.registerCommand("cash", "Open the administrative gems shop");
             registry.registerCommand("gemas", "Open the gems shop alias");
             registry.registerCommand("adminshop", "Manage the administrative shop");

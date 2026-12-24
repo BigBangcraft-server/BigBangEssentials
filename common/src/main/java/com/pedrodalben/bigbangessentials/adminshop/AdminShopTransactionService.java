@@ -24,7 +24,9 @@ import java.util.function.Supplier;
 
 public final class AdminShopTransactionService {
     public enum Operation { BUY, SELL }
-    public record Result(boolean success, String message) {}
+    public record Result(boolean success, String message, boolean reviewRequired) {
+        public Result(boolean success, String message) { this(success, message, false); }
+    }
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AdminShopTransactionService.class);
     private static final AdminShopTransactionService INSTANCE = new AdminShopTransactionService();
@@ -40,6 +42,15 @@ public final class AdminShopTransactionService {
     }
 
     public CompletableFuture<Result> executeAsync(ServerPlayer player, String productId, Operation operation, int quantity) {
+        return enqueue(player, productId, operation, quantity, null);
+    }
+
+    CompletableFuture<Result> sellQuoted(ServerPlayer player, InventorySale.Line quote) {
+        return enqueue(player, quote.product(), Operation.SELL, Math.min(quote.batch(), quote.count()), quote);
+    }
+
+    private CompletableFuture<Result> enqueue(ServerPlayer player, String productId, Operation operation,
+                                               int quantity, InventorySale.Line quote) {
         if (player == null) return CompletableFuture.completedFuture(fail("§cJogador indisponível."));
         if (manager.getStateStatus() == AdminShopManager.StateStatus.ERROR || manager.getStateStatus() == AdminShopManager.StateStatus.DATABASE_UNAVAILABLE) {
             return CompletableFuture.completedFuture(fail("§cO AdminShop está indisponível no momento."));
@@ -51,7 +62,8 @@ public final class AdminShopTransactionService {
             CompletableFuture<?> previous = (currentQueue != null) ? currentQueue : CompletableFuture.completedFuture(null);
 
             CompletableFuture<Void> myTurn = previous.handle((ignored, err) -> null)
-                    .thenCompose(ignored -> runSingleTransactionPipeline(player, productId, operation, quantity))
+                    .thenCompose(ignored -> onServer(player, () -> runSingleTransactionPipeline(player, productId, operation, quantity, quote))
+                            .thenCompose(future -> future))
                     .handle((res, err) -> {
                         if (err != null) {
                             Throwable cause = err instanceof CompletionException && err.getCause() != null ? err.getCause() : err;
@@ -79,7 +91,9 @@ public final class AdminShopTransactionService {
         return resultFuture;
     }
 
-    private CompletableFuture<Result> runSingleTransactionPipeline(ServerPlayer player, String productId, Operation operation, int quantity) {
+    private CompletableFuture<Result> runSingleTransactionPipeline(ServerPlayer player, String productId, Operation operation, int quantity, InventorySale.Line quote) {
+        if (quote != null && (!InventorySale.online(player) || !InventorySale.quote(player).lines().contains(quote)))
+            return CompletableFuture.completedFuture(fail("§eInventário ou loja mudou. Confira os valores novamente."));
         if (productId == null || operation == null) return CompletableFuture.completedFuture(fail("§cOperação indisponível."));
         AdminShopConfig.Product product = manager.config().product(productId);
         if (product == null) return CompletableFuture.completedFuture(fail("§cProduto não encontrado."));
@@ -107,6 +121,10 @@ public final class AdminShopTransactionService {
         if (product.isCommand() && (product.command == null || !product.command.contains("{transaction}")))
             return CompletableFuture.completedFuture(fail("§cComando inválido."));
 
+        if (quote != null && (!"money".equals(currency) || finalQuantity != quantity
+                || !quote.unit().equals(unitPrice) || !totalPrice.equals(quote.amount(quantity))))
+            return CompletableFuture.completedFuture(fail("§eO preço mudou. Revise a venda."));
+
         String tx = UUID.randomUUID().toString();
         String economicKey = "adminshop:" + (buy ? "buy:" : "sell:") + tx;
 
@@ -116,6 +134,9 @@ public final class AdminShopTransactionService {
                         return CompletableFuture.completedFuture(fail(reserve.reason()));
                     }
 
+                    if (quote != null) {
+                        return settleQuotedSale(player, product, quote, reserve, totalPrice, tx, economicKey, finalQuantity, stack);
+                    }
                     if (product.stock >= 0 && reserve.remaining() >= 0) manager.state.remaining.put(productId, reserve.remaining());
                     if (product.limit >= 0 && reserve.used() >= 0) manager.state.limits.put(player.getUUID() + ":" + productId, reserve.used());
                     if (reserve.demand() != -1) manager.state.demand.put(productId, reserve.demand());
@@ -138,6 +159,77 @@ public final class AdminShopTransactionService {
                             })
                             .exceptionallyCompose(error -> compensate(prepared, financeFrom(error), null, false, error));
                 });
+    }
+
+    // The SQL reservation owns this product's queue. Consume only matching, ordinary stacks
+    // on the game thread before crediting. Never return items after a successful credit.
+    private CompletableFuture<Result> settleQuotedSale(ServerPlayer player, AdminShopConfig.Product product,
+            InventorySale.Line quote, AdminShopSqlStore.ReserveResult reserve, BigDecimal total,
+            String tx, String key, int quantity, ItemStack stack) {
+        String id = quote.product();
+        Prepared sale = new Prepared(player, id, product, Operation.SELL, false, "money", total,
+                stack, tx, key,
+                reserve.used(), reserve.remaining(), reserve.demand(), product.limit >= 0, product.stock >= 0, true,
+                "NOT_APPLICABLE", new Object(), quantity);
+        return onServer(player, () -> {
+            boolean valid = InventorySale.online(player) && manager.config().product(id) == product
+                    && InventorySale.quote(player).lines().contains(quote)
+                    && (product.dynamic == null || !product.dynamic.enabled
+                        || reserve.demand() + quantity == manager.state.demand.getOrDefault(id, 0L));
+            if (!valid || !InventorySale.plain(stack.copyWithCount(1))) return false;
+            var matching = player.getInventory().items.stream()
+                    .filter(candidate -> InventorySale.plain(candidate) && ItemStack.isSameItemSameComponents(candidate, stack))
+                    .toList();
+            if (matching.stream().mapToInt(ItemStack::getCount).sum() != quote.available()) return false;
+            if (product.limit >= 0) manager.state.limits.put(player.getUUID() + ":" + id, reserve.used());
+            manager.state.demand.put(id, reserve.demand());
+            int remaining = quantity;
+            for (ItemStack candidate : matching) {
+                if (remaining <= 0) break;
+                int taken = Math.min(remaining, candidate.getCount());
+                candidate.shrink(taken);
+                remaining -= taken;
+            }
+            player.getInventory().setChanged();
+            return true;
+        }).thenCompose(removed -> {
+            if (!removed) {
+                String reason = "§eA loja ou o inventário mudou. Revise a venda.";
+                return manager.sql.releaseTransactionAsync(tx, player.getUUID(), id, Operation.SELL, quantity,
+                        product.stock, product.limit, reason).thenApply(ok -> fail(ok ? reason : "§cVerifique a transação " + tx));
+            }
+            return confirmedCredit(sale).thenCompose(receipt -> {
+                if (receipt.status() == EconomyOperationStatus.REJECTED || receipt.status() == EconomyOperationStatus.FAILED) {
+                    return compensate(sale, null, new ItemOutcome(true, true, quantity, false), true,
+                            new SagaFailure("§cCrédito recusado. Confira seu saldo e o limite da conta."));
+                }
+                if (receipt.status() != EconomyOperationStatus.COMPLETED)
+                    return reconcileSale(sale, receipt, false, null);
+                return finish(sale, new Finance(receipt, null, true), new ItemOutcome(true, true, quantity, false),
+                        new AtomicBoolean(true)).exceptionallyCompose(error -> reconcileSale(sale, receipt, true, error));
+            });
+        }).exceptionallyCompose(error -> reconcileSale(sale, null, false, error));
+    }
+
+    private CompletableFuture<EconomyOperationReceipt> confirmedCredit(Prepared sale) {
+        // Resolve a lost database response by key. If the lookup also fails, leave the
+        // reservation for reconciliation instead of risking both a refund and a credit.
+        return CompletableFuture.completedFuture(sale).thenCompose(this::creditSale)
+                .exceptionallyCompose(error -> CompletableFuture.supplyAsync(() ->
+                        EconomyManager.getInstance().findOperation(sale.economicKey)
+                                .orElseGet(() -> new EconomyOperationReceipt(null, sale.player.getUUID(), sale.price,
+                                        EconomyOperationStatus.FAILED, null, null, sale.economicKey))));
+    }
+
+    private CompletableFuture<EconomyOperationReceipt> creditSale(Prepared p) {
+        return EconomyManager.getInstance().creditAsync(p.player.getUUID(), p.price, p.economicKey, "AdminShop sale", metadata(p.tx));
+    }
+
+    private CompletableFuture<Result> reconcileSale(Prepared p, EconomyOperationReceipt receipt, boolean paid, Throwable error) {
+        LOGGER.error("AdminShop sale requires reconciliation tx={} paid={}", p.tx, paid, error);
+        return manager.sql.updateAuditAsync(p.tx, AdminShopAuditStatus.RECONCILIATION_REQUIRED, receipt,
+                "CHECK", p.stockStage, "CHECK", "CHECK", "sale_reconciliation")
+                .handle((ok, failure) -> new Result(paid, "§eConfira com a equipe a transação " + p.tx, true));
     }
 
     private CompletableFuture<Finance> finance(Prepared p, long oldGems) {
@@ -171,7 +263,7 @@ public final class AdminShopTransactionService {
                     ? CompletableFuture.completedFuture(new Finance(gemReceipt(credited, p.player.getUUID(), p.price, oldGems, p.economicKey), null, true))
                     : failed(new SagaFailure("§cO crédito em gemas não pôde ser aplicado.")));
         }
-        return EconomyManager.getInstance().creditAsync(p.player.getUUID(), p.price, p.economicKey, "AdminShop sale", metadata(p.tx))
+        return creditSale(p)
                 .thenCompose(receipt -> receipt.status() == EconomyOperationStatus.COMPLETED
                         ? CompletableFuture.completedFuture(new Finance(receipt, null, true))
                         : failed(new SagaFailure("§cO crédito não pôde ser aplicado.")));
@@ -278,7 +370,14 @@ public final class AdminShopTransactionService {
     private CompletableFuture<Boolean> restoreItems(Prepared p, ItemOutcome items) {
         if (items == null || !items.applied) return CompletableFuture.completedFuture(true);
         return onServer(p.player, () -> p.buy ? (!items.command && remove(p.player, p.stack, items.amount) == items.amount)
-                : addItemsStrict(p.player, p.stack.copyWithCount(items.amount)) == items.amount);
+                : restoreSale(p, items.amount));
+    }
+
+    private boolean restoreSale(Prepared p, int quantity) {
+        ItemStack stack = p.stack.copyWithCount(quantity);
+        if (InventorySale.online(p.player)) p.player.getInventory().add(stack);
+        return stack.isEmpty() || com.pedrodalben.bigbangessentials.crates.service.CratePendingDeliveryService
+                .getInstance().storePending(p.player.getUUID(), stack, "adminshop:" + p.tx);
     }
 
     private CompletableFuture<Boolean> persistState(Prepared p) {

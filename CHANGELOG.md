@@ -4,6 +4,9 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Fabric 1.0.2.6+build.1612 adds a server-side inventory sale review to the money shop and `/sellall`. Confirm one group or all eligible groups at the displayed price. Uses the existing shop permission and product restrictions.
+- The two recognized shop layouts get a backup before the new button is added. Custom menus remain unchanged. Existing Worth commands and client versions are unaffected.
+
 - PokéMarket separates search filters from listings, preserves the selected page when returning from purchase review, and shows match counts and valid page controls. Optional phone layout hints also separate navigation from destinations and market records.
 - The server backs up recognized original browse, detail and species menus before migrating. Review custom YAML separately. No purchase protocol or database schema changes.
 

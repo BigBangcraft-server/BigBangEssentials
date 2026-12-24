@@ -8,6 +8,10 @@ import com.pedrodalben.bigbangessentials.menu.session.MenuContext;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -29,6 +33,9 @@ public final class AdminShopMenu {
         menus.getActionRegistry().registerActionHandler("adminshop_buy_qty", new QuantityAction(AdminShopTransactionService.Operation.BUY));
         menus.getActionRegistry().registerActionHandler("adminshop_sell_qty", new QuantityAction(AdminShopTransactionService.Operation.SELL));
 
+        var inventory = new InventorySaleMenu();
+        menus.getDataProviderRegistry().registerProvider(inventory.id(), inventory);
+        menus.getActionRegistry().registerActionHandler(inventory.type(), inventory);
         copyDefault();
     }
 
@@ -39,15 +46,35 @@ public final class AdminShopMenu {
             for (String name : new String[]{
                     "adminshop_money_menu.yml", "adminshop_gems_menu.yml",
                     "adminshop_root_menu.yml", "adminshop_category_menu.yml",
-                    "adminshop_transaction_menu.yml"
+                    "adminshop_transaction_menu.yml", "adminshop_inventory.yml", "adminshop_confirm.yml"
             }) {
                 java.nio.file.Path target = dir.resolve(name);
+                if ("adminshop_root_menu.yml".equals(name) && Files.isRegularFile(target)) {
+                    upgradeRoot(target);
+                }
                 if (!java.nio.file.Files.exists(target)) try (var in = AdminShopMenu.class.getResourceAsStream("/default-config/bigbangessentials/menus/" + name)) {
                     if (in != null) java.nio.file.Files.copy(in, target);
                 }
             }
         } catch (Exception e) {
             org.slf4j.LoggerFactory.getLogger(AdminShopMenu.class).error("Failed to install admin shop menus", e);
+        }
+    }
+
+    static void upgradeRoot(Path target) throws Exception {
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(target)));
+        if (!"1b81639856938d00795c63afd4ceaa9d44ef2bf126d0df7e15ca4cc63f1b67f7".equals(hash)
+                && !"10235a9adf5a6b271e0e2b6b5e231596dd1cb19ca18321bb8ec67c9d56ce4b3f".equals(hash)) return;
+        try (var in = AdminShopMenu.class.getResourceAsStream("/default-config/bigbangessentials/menus/adminshop_root_menu.yml")) {
+            if (in == null) return;
+            Path tmp = Files.createTempFile(target.getParent(), "adminshop-root-", ".tmp");
+            try {
+                String bundled = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                String button = bundled.substring(bundled.indexOf("      inventory:"), bundled.indexOf("      close:"));
+                Files.writeString(tmp, Files.readString(target).replace("      close:", button + "      close:"));
+                Files.copy(target, target.resolveSibling(target.getFileName() + ".bak-" + System.currentTimeMillis()));
+                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally { Files.deleteIfExists(tmp); }
         }
     }
 

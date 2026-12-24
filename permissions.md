@@ -82,7 +82,7 @@ aliases `/gts` and `/pm` redirect to the same command tree.
 
 | Node | Default | Description |
 |---|---:|---|
-| `bigbangessentials.adminshop.money` | false | Open/use `/shop` |
+| `bigbangessentials.adminshop.money` | false | Open/use `/shop` and its `/sellall` inventory review (product permissions still apply) |
 | `bigbangessentials.adminshop.gems` | false | Open/use `/cash` and `/gemas shop` |
 | `bigbangessentials.adminshop.admin` | false | AdminShop administration |
 | `bigbangessentials.adminshop.audit` | false | Inspect AdminShop audit |

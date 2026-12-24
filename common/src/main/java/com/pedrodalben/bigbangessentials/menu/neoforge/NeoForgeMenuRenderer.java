@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 public class NeoForgeMenuRenderer {
 
     private static final java.util.Set<String> COUNTED = java.util.Set.of(
-        "pokemarket.listings", "pokemarket.species", "pokemarket.records", "warps.global", "homes.player", "pwarps.public");
+        "adminshop.inventory", "pokemarket.listings", "pokemarket.species", "pokemarket.records", "warps.global", "homes.player", "pwarps.public");
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(NeoForgeMenuRenderer.class);
     private static final Pattern PLACEHOLDER_ONLY_LINE = Pattern.compile("^\\s*\\{[^{}]+}\\s*$");

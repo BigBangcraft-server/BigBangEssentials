@@ -1,0 +1,100 @@
+package com.pedrodalben.bigbangessentials.adminshop;
+
+import com.pedrodalben.bigbangessentials.config.ConfigManager;
+import com.pedrodalben.bigbangessentials.menu.pagination.PaginationRequest;
+import com.pedrodalben.bigbangessentials.menu.session.MenuContext;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
+import java.math.*;
+import java.nio.file.*;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class InventorySaleTest {
+    private final AdminShopConfig.Product p = new AdminShopConfig.Product();
+    InventorySaleTest() {
+        p.id = "blocks_1";
+        p.itemId = "minecraft:stone";
+        p.sellPrice = new BigDecimal("0.11");
+    }
+
+    @Test void excludesIneligibleProducts() {
+        p.sellEnabled = false;
+        assertNull(InventorySale.offer(p, 3, 0, n -> true));
+        p.sellEnabled = true;
+        p.command = "give";
+        assertNull(InventorySale.offer(p, 3, 0, n -> true));
+        p.command = null;
+        p.item = new com.google.gson.JsonObject();
+        assertNull(InventorySale.offer(p, 3, 0, n -> true));
+        p.item = null;
+        p.permission = "private";
+        assertNull(InventorySale.offer(p, 3, 0, n -> false));
+        p.sellPrice = BigDecimal.ZERO;
+        assertNull(InventorySale.offer(p, 3, 0, n -> true));
+    }
+
+    @Test void capAndRecheckPriceAndQuantity() {
+        try (var config = Mockito.mockStatic(ConfigManager.class)) {
+            config.when(ConfigManager::getEconomyCurrencyScale).thenReturn(2);
+            config.when(ConfigManager::getEconomyRoundingMode).thenReturn(RoundingMode.HALF_UP);
+            p.limit = 90;
+            var quote = InventorySale.offer(p, 100, 10, n -> true);
+            assertEquals(80, quote.count());
+            assertEquals(new BigDecimal("8.80"), quote.total());
+            assertEquals(quote.after(64), InventorySale.offer(p, 36, 74, n -> true));
+            assertNotEquals(quote, InventorySale.offer(p, 99, 10, n -> true));
+            assertNull(InventorySale.offer(p, 100, 90, n -> true));
+            p.sellPrice = BigDecimal.ONE;
+            assertNotEquals(quote, InventorySale.offer(p, 100, 10, n -> true));
+        }
+    }
+
+    @Test void pagesAreDisjointAndSnapshotIsImmutable() throws Exception {
+        var lines = new ArrayList<InventorySale.Line>();
+        for (int i=0;i<36;i++) lines.add(new InventorySale.Line("p"+i,"item","Name",1,1,64,BigDecimal.ONE,2,RoundingMode.HALF_UP));
+        InventorySale quote = new InventorySale(lines);
+        lines.clear();
+        assertEquals(36, quote.count());
+        var context = new MenuContext(UUID.randomUUID(),"pt_BR",Map.of("quote",quote), Map.of(),"test","test",UUID.randomUUID());
+        var provider = new InventorySaleMenu();
+        var page = provider.provide(null,context,new PaginationRequest(2,28)).toCompletableFuture().get();
+        assertEquals(8,page.items().size());
+        assertEquals("p28",((Map<?,?>)page.items().getFirst()).get("product"));
+        assertEquals(36,page.totalItems());
+    }
+
+    @Test void roundingIsPerTransactionAndFrozenAtReview() {
+        var line = new InventorySale.Line("p","item","Name",65,65,64,new BigDecimal("0.125"),2,RoundingMode.HALF_UP);
+        assertEquals(new BigDecimal("8.13"),line.total());
+        assertEquals(line.amount(64).add(line.after(64).total()),line.total());
+        assertNotEquals(line, new InventorySale.Line("p","item","Name",65,65,64,line.unit(),2,RoundingMode.DOWN));
+    }
+
+    @Test void upgradePreservesBalanceTitleAndOnlyBacksUpOnce(@TempDir Path dir) throws Exception {
+        String path = "/default-config/bigbangessentials/menus/adminshop_root_menu.yml";
+        try (var in = getClass().getResourceAsStream(path)) {
+            assertNotNull(in);
+            String template = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String legacy = template.substring(0,template.indexOf("      inventory:")) + template.substring(template.indexOf("      close:"));
+            legacy = legacy.replace("{context:store_title}", "Saldo: {bigbangessentials_balance} coins • {context:store_title}");
+            Path target = Files.writeString(dir.resolve("root.yml"),legacy);
+            AdminShopMenu.upgradeRoot(target);
+            AdminShopMenu.upgradeRoot(target);
+            assertTrue(Files.readString(target).contains("Vender tudo"));
+            assertTrue(Files.readString(target).contains("Saldo: {bigbangessentials_balance}"));
+            try (var files = Files.list(dir)) {
+                var backups = files.filter(file -> !file.equals(target)).toList();
+                assertEquals(1,backups.size());
+                assertEquals(legacy, Files.readString(backups.getFirst()));
+            }
+        }
+    }
+
+    @Test void preservesCustomMenus(@TempDir Path dir) throws Exception {
+        Path target = Files.writeString(dir.resolve("root.yml"),"custom");
+        AdminShopMenu.upgradeRoot(target);
+        assertEquals("custom",Files.readString(target));
+    }
+}

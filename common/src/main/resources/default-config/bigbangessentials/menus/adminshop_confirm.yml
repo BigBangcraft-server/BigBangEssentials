@@ -1,0 +1,37 @@
+id: adminshop_confirm
+schema-version: 2
+size: 27
+title: "&4Vender {context:amount} por {context:total}?"
+flags:
+  cache-rendered-items: false
+  close-on-world-change: true
+  prevent-item-take: true
+pages:
+  main:
+    default-page: true
+    items:
+      cancel:
+        slot: 10
+        item: { material-id: "minecraft:red_concrete", display-name: "&cCancelar e voltar" }
+        actions: [{ type: "adminshop_inventory", params: { mode: "cancel" } }]
+      detail:
+        slot: 13
+        item:
+          material-id: "{context:icon}"
+          display-name: "&f{context:summary}"
+          lore:
+            - "&7Quantidade: &f{context:amount}"
+            - "&7Você recebe: &a{context:total}"
+      confirm:
+        slot: 16
+        item:
+          material-id: minecraft:lime_concrete
+          display-name: "&a&lConfirmar venda"
+          lore:
+            - "&f{context:summary}"
+            - "&f{context:amount} itens &7por &a{context:total}"
+            - "&cEsta venda é definitiva."
+        actions:
+          - type: adminshop_inventory
+            clicks: ["LEFT"]
+            params: { mode: "confirm" }

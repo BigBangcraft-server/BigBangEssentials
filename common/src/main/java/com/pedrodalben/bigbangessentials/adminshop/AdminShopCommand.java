@@ -21,6 +21,8 @@ public final class AdminShopCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         registerStore(d, "shop", "money");
+        d.register(Commands.literal("sellall").requires(s -> InventorySale.allowed(s.getPlayer()))
+                .executes(c -> InventorySaleMenu.open(c.getSource().getPlayerOrException(), 1)));
         registerStore(d, "cash", "gems");
         d.register(Commands.literal("gemas").then(Commands.literal("shop").executes(c -> openStore(c.getSource(), "gems"))));
 
@@ -122,7 +124,7 @@ public final class AdminShopCommand {
                 .executes(c -> openStore(c.getSource(), storeId)));
     }
 
-    private static int openStore(CommandSourceStack source, String storeId) {
+    static int openStore(CommandSourceStack source, String storeId) {
         ServerPlayer p;
         try { p = source.getPlayerOrException(); } catch (Exception e) {
             source.sendFailure(Component.literal("§cA loja só pode ser aberta por jogadores."));

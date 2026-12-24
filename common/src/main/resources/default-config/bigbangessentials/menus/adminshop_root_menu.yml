@@ -22,6 +22,20 @@ pages:
   main:
     default-page: true
     items:
+      inventory:
+        slot: 4
+        item:
+          material-id: "minecraft:emerald_block"
+          display-name: "&a&lVender tudo"
+          lore:
+            - "&7Veja os itens aceitos e quanto vai receber."
+            - "&eRevise um tipo ou todos antes de vender."
+        render-conditions:
+          - type: "context_equals"
+            params: { key: "currency", value: "money" }
+        actions:
+          - type: "adminshop_inventory"
+            params: { mode: "open" }
       close:
         slot: 49
         item:
