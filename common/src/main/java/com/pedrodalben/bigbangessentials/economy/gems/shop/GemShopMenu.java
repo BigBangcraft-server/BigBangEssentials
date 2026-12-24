@@ -69,8 +69,10 @@ public final class GemShopMenu extends ChestMenu {
                     if (!catalog.products().contains(quote)) notice = "Oferta alterada. Confira os novos valores.";
                     else if (manager.entitlements(uuid).contains(quote.id())) notice = "Já está na sua coleção.";
                     else {
-                        var result = GemShop.purchase(manager, uuid, catalog, quote);
+                        var result = GemShop.purchase(manager, uuid, catalog, quote, UUID.randomUUID().toString());
                         notice = result.success() ? "Na sua coleção • " + quote.name()
+                            : result.failure() == GemOperationFailure.IDEMPOTENCY_CONFLICT
+                            && manager.entitlements(uuid).contains(quote.id()) ? "Já está na sua coleção."
                             : result.failure() == GemOperationFailure.INSUFFICIENT_AVAILABLE_BALANCE
                             ? "Saldo disponível insuficiente." : "Confira o histórico antes de tentar novamente.";
                     }
@@ -161,12 +163,14 @@ public final class GemShopMenu extends ChestMenu {
 
         void confirm(ServerPlayer player, GemCatalog.Product p) {
             screen(player, "Pagar " + p.price() + " gemas?", menu -> {
-                menu.put(22, item(p.icon()), p.name(), AQUA, null, p.description(), "Custo • " + p.price() + " gemas");
+                String requirement = p.id().startsWith("wing_") ? "Requer o Addons atualizado" : "Compra permanente";
+                menu.put(22, item(p.icon()), p.name(), AQUA, null, p.description(), requirement,
+                    "Custo • " + p.price() + " gemas");
                 menu.put(30, Items.RED_CONCRETE, "Cancelar", RED, () -> category(player, p.category()));
                 long remaining = balance.availableBalance() - p.price();
                 if (remaining >= 0)
                     menu.put(32, Items.LIME_CONCRETE, "Confirmar por " + p.price() + " gemas", GREEN,
-                        () -> request(player, p.category(), p, 0), "Saldo após a compra • " + remaining);
+                        () -> request(player, p.category(), p, 0), p.name(), requirement, "Saldo após a compra • " + remaining);
                 else menu.put(32, Items.GRAY_CONCRETE, "Saldo insuficiente", RED, null, "Faltam " + -remaining + " gemas");
             });
         }

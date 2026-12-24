@@ -45,11 +45,16 @@ public record GemCatalog(List<Category> categories, List<Product> products) {
 
     public static GemCatalog defaults() {
         var wings = new Category("asas", "Asas", "minecraft:elytra", "Visuais vitalícios • Sem desgaste");
-        var colors = List.of("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink",
-            "gray", "cyan", "purple", "blue", "brown", "green", "red", "black");
+        var names = List.of("Monarca Solar", "Dragão de Jade", "Véu Fantasma", "Mariposa do Eclipse",
+            "Fada do Orvalho", "Ametista Imperial", "Maré de Coral", "Fênix de Brasa", "Geada Boreal",
+            "Flor de Lótus", "Serafim Dourado", "Morcego Rubro", "Engrenagem a Vapor", "Raio Cobalto",
+            "Lua Crescente");
+        var icons = List.of("honeycomb", "emerald", "phantom_membrane", "echo_shard", "lily_of_the_valley",
+            "amethyst_cluster", "brain_coral", "blaze_powder", "blue_ice", "pink_petals", "gold_ingot",
+            "redstone", "copper_grate", "lapis_lazuli", "nether_star");
         return new GemCatalog(List.of(wings), IntStream.rangeClosed(1, 15).mapToObj(i -> {
             String n = String.format(Locale.ROOT, "%02d", i);
-            return new Product("wing_" + n, "asas", "Asas " + n, "minecraft:" + colors.get(i-1) + "_dye",
+            return new Product("wing_" + n, "asas", names.get(i-1), "minecraft:" + icons.get(i-1),
                 "Skin permanente • Sem bônus de voo", 50);
         }).toList());
     }

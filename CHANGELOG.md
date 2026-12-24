@@ -4,7 +4,7 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
-- Development only. The existing Gems wallet now opens a server-side shop at `/gemas` with available balance, history, categories and purchase confirmation. The 15 permanent wing cosmetics (`wing_01` through `wing_15`) start at 50 gems each. Rendering and selection require the separate Addons integration.
+- Development only. The existing Gems wallet now opens a server-side shop at `/gemas` with available balance, history, categories and purchase confirmation. The 15 permanent wing cosmetics (`wing_01` through `wing_15`) start at 50 gems each. The names match the Addons collection. Rendering and selection require an updated Addons client. The free Andorinha follows the same flight rules.
 - A successful debit doubles as the permanent ownership receipt. Concurrent MySQL retries read the current receipt after locking the account. Web delivery is restricted to a sandbox contract and local fixtures. No real sale or deployment.
 
 - Fabric 1.0.2.6+build.1612 adds a server-side inventory sale review to the money shop and `/sellall`. Confirm one group or all eligible groups at the displayed price. Uses the existing shop permission and product restrictions.

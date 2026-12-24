@@ -171,6 +171,70 @@ class GemShopTest {
         } finally { restart.shutdown(); }
     }
 
+    private void twoConfirmations(GemsManager manager, UUID buyer) throws Exception {
+        var gate = new CyclicBarrier(2);
+        var keys = List.of("confirm:one", "confirm:two");
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var requests = keys.stream().map(key -> executor.submit(() -> {
+                gate.await(10, TimeUnit.SECONDS);
+                return GemShop.purchase(manager, buyer, catalog, wing, key);
+            })).toList();
+            var a = requests.get(0).get(15, TimeUnit.SECONDS);
+            var b = requests.get(1).get(15, TimeUnit.SECONDS);
+            assertNotEquals(a.success(), b.success());
+            assertEquals(GemOperationFailure.IDEMPOTENCY_CONFLICT, (a.success() ? b : a).failure());
+        }
+        verifyReceipt(manager, buyer);
+    }
+
+    private void verifyReceipt(GemsManager manager, UUID buyer) {
+        var ledger = manager.getHistory(buyer, 1, 10);
+        var debits = ledger.stream().filter(t -> t.balanceBefore() > t.balanceAfter()).toList();
+        assertEquals(1, debits.size());
+        var debit = debits.getFirst();
+        assertEquals("wing_01", debit.purpose());
+        assertEquals(50, debit.amount());
+        assertEquals(50, debit.balanceBefore());
+        assertEquals(0, debit.balanceAfter());
+        assertTrue(Set.of("confirm:one", "confirm:two").contains(debit.externalReference()));
+        var retry = GemShop.purchase(manager, buyer, catalog, wing, debit.externalReference());
+        assertTrue(retry.success(), retry::toString);
+        assertEquals(debit.transactionId(), retry.transactionId());
+        assertEquals(Set.of("wing_01"), manager.entitlements(buyer));
+        assertEquals(0, manager.getBalanceView(buyer).totalBalance());
+        assertEquals(0, manager.getBalanceView(buyer).heldBalance());
+        assertTrue(manager.getActiveReservations(buyer).isEmpty());
+        assertEquals(2, manager.getHistory(buyer, 1, 10).size());
+    }
+
+    @Test void exactBalanceDifferentConfirmationsAfterCrash() throws Exception {
+        for (var crash : List.of(GemsPersistenceFailpoint.BEFORE_ATOMIC_MOVE,
+                                  GemsPersistenceFailpoint.AFTER_ATOMIC_MOVE)) {
+            Path dir = temp.resolve(crash.name());
+            Path restart = Files.createDirectories(dir.resolve("restart"));
+            var manager = new GemsManager(dir.toFile());
+            try {
+                assertTrue(GemShop.event(manager, player, 50, "seed").success());
+                GemsPersistence.activeFailpoint = crash;
+                assertFalse(GemShop.purchase(manager, player, catalog, wing, "confirm:one").success());
+                // Snapshot only durable files before shutdown can flush its in-memory copy.
+                for (String file : List.of("gems.json", "gems_state.json", "gems_transactions.jsonl"))
+                    Files.copy(dir.resolve(file), restart.resolve(file));
+            } finally {
+                GemsPersistence.activeFailpoint = null;
+                manager.shutdown();
+            }
+            var recovered = new GemsManager(restart.toFile());
+            try {
+                if (crash == GemsPersistenceFailpoint.BEFORE_ATOMIC_MOVE) {
+                    assertEquals(50, recovered.getBalanceView(player).availableBalance());
+                    assertTrue(recovered.entitlements(player).isEmpty());
+                } else verifyReceipt(recovered, player);
+                twoConfirmations(recovered, player);
+            } finally { recovered.shutdown(); }
+        }
+    }
+
     @Test void sqliteRollbackAndReplay() throws Exception {
         var db = DatabaseManager.getInstance();
         var file = temp.resolve("database.json");
@@ -182,6 +246,8 @@ class GemShopTest {
             var manager = new GemsManager(temp.toFile());
             try {
                 race(manager);
+                UUID exact = UUID.randomUUID();
+                assertTrue(GemShop.event(manager, exact, 50, "exact").success());
                 Files.writeString(temp.resolve("gems.json"), "{");
                 var invalid = new GemsManager(temp.toFile());
                 try {
@@ -197,11 +263,23 @@ class GemShopTest {
                 }).join();
                 assertThrows(CompletionException.class, () ->
                     GemShop.purchase(manager, player, catalog, catalog.products().get(1)));
+                assertThrows(CompletionException.class, () ->
+                    GemShop.purchase(manager, exact, catalog, wing, "confirm:one"));
                 assertEquals(50, manager.getBalanceView(player).totalBalance());
                 assertEquals(Set.of("wing_01"), manager.entitlements(player));
                 db.shutdown();
                 assertFalse(manager.shopAvailable());
                 db.initialize();
+                assertEquals(50, manager.getBalanceView(exact).availableBalance());
+                assertTrue(manager.entitlements(exact).isEmpty());
+                db.getExecutor().transaction(c -> {
+                    try (var s = c.createStatement()) { s.execute("DROP TRIGGER fail_delivery"); }
+                    return null;
+                }).join();
+                twoConfirmations(manager, exact);
+                db.shutdown();
+                db.initialize();
+                verifyReceipt(manager, exact);
                 assertEquals(Set.of("wing_01"), manager.entitlements(player));
                 assertEquals(50, manager.getBalanceView(player).totalBalance());
             } finally { manager.shutdown(); }

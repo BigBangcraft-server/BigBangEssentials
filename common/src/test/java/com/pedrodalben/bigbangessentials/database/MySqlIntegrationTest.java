@@ -118,6 +118,26 @@ class MySqlIntegrationTest {
             assertEquals(1, purchases.stream().map(it -> it.join().transactionId()).distinct().count());
             assertEquals(50, gems.getBalance(shopper).totalBalance());
             assertEquals(java.util.Set.of("wing_01"), shop.entitlements(shopper));
+            UUID exact = UUID.randomUUID();
+            assertTrue(gems.credit(new GemCreditRequest(exact, 50, "test", "event", null,
+                    "mysql:exact:" + exact, null, Map.of())).success());
+            var gate = new java.util.concurrent.CyclicBarrier(2);
+            try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var attempts = List.of("order:one", "order:two").stream().map(key -> workers.submit(() -> {
+                    gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                    return com.pedrodalben.bigbangessentials.economy.gems.shop.GemShop.purchase(
+                        shop, exact, catalog, catalog.products().getFirst(), key);
+                })).toList();
+                var first = attempts.getFirst().get(15, java.util.concurrent.TimeUnit.SECONDS);
+                var second = attempts.getLast().get(15, java.util.concurrent.TimeUnit.SECONDS);
+                assertNotEquals(first.success(), second.success());
+                assertEquals(GemOperationFailure.IDEMPOTENCY_CONFLICT, (first.success() ? second : first).failure());
+                assertEquals(Set.of("wing_01"), shop.entitlements(exact));
+                assertEquals(0, gems.getBalance(exact).totalBalance());
+                assertTrue(gems.getActiveReservations(exact).isEmpty());
+                assertEquals(1, gems.getHistory(exact, 1, 10).stream()
+                    .filter(tx -> tx.type() == GemTransactionType.DEBIT && tx.amount() == 50).count());
+            }
             assertTrue(gems.credit(new GemCreditRequest(gemPlayer, 1_000, "mysql-test", "credit", null, "gems:initial:" + gemPlayer, null, Map.of())).success());
             var debits = java.util.stream.IntStream.range(0, 100)
                     .mapToObj(i -> java.util.concurrent.CompletableFuture.supplyAsync(() -> gems.debit(new GemDebitRequest(gemPlayer, 1, "mysql-test", "debit", null, "gems:debit:" + i, null, Map.of())))).toList();

@@ -23,6 +23,10 @@ public final class GemsApi {
         return GemsManager.getInstance().entitlements(player);
     }
 
+    public static java.util.concurrent.CompletableFuture<Set<String>> wingsAsync(UUID player) {
+        return java.util.concurrent.CompletableFuture.supplyAsync(() -> wings(player));
+    }
+
     public static boolean isWing(String id) {
         return id != null && id.matches("wing_(0[1-9]|1[0-5])");
     }

@@ -35,6 +35,15 @@ def run(root, jar, evidence):
         path, = source.glob(pattern)
         shutil.copyfile(path, mods/path.name)
     shutil.copytree(source/"luckperms/libs", mods/"luckperms/libs", ignore=shutil.ignore_patterns("*.db"))
+    addons = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else None
+    if addons:
+        shared = [addons, lab.COBBLEMON, lab.GAME_MODS/"owo-lib-0.12.15.4+1.21.jar"]
+        (client/"mods").mkdir()
+        shutil.copyfile(next(mods.glob("fabric-api*.jar")), client/"mods/fabric-api.jar")
+        for path in shared:
+            shutil.copyfile(path, mods/path.name)
+            shutil.copyfile(path, client/"mods"/path.name)
+        (evidence/"addons.sha256").write_text(lab.hashlib.sha256(addons.read_bytes()).hexdigest())
     config = root/"world/serverconfig/bigbangessentials/config.json"
     config.parent.mkdir(parents=True)
     defaults = Path(__file__).resolve().parents[2]/"common/src/main/resources/data/config/bigbangessentials/config.json"
@@ -45,7 +54,7 @@ def run(root, jar, evidence):
     (root/"server.properties").write_text("server-ip=127.0.0.1\nserver-port=26180\nonline-mode=false\nenforce-secure-profile=false\nview-distance=2\nsimulation-distance=2\ndifficulty=peaceful\nlevel-type=minecraft:flat\ngenerate-structures=false\n")
     (client/"options.txt").write_text("version:3955\nlang:pt_br\nguiScale:2\nrenderDistance:2\nmaxFps:20\nskipMultiplayerWarning:true\nonboardAccessibility:false\ntutorialStep:none\n")
     client_args = lab.client_command(client)
-    client_args[2] = "-Xmx1050m"
+    client_args[2] = "-Xmx4G" if addons else "-Xmx1050m"
     cp = client_args[client_args.index("-cp")+1].split(":")
     cp = cp[:next(i for i,p in enumerate(cp) if "fabric-loader-" in p)+1]
     with zipfile.ZipFile(Path.home()/".gradle/caches/fabric-loom/1.21.1/minecraft-server.jar") as jarfile:
@@ -64,7 +73,7 @@ def run(root, jar, evidence):
     server = game = xvfb = None
     with log.open("w") as out, (evidence/"client.log").open("w") as cout:
         try:
-            launch = lambda: subprocess.Popen(["java","-Xmx1050m","-XX:ActiveProcessorCount=2","-Duser.home="+str(root),
+            launch = lambda: subprocess.Popen(["java","-Xmx3G" if addons else "-Xmx1050m","-XX:ActiveProcessorCount=2","-Duser.home="+str(root),
                 "-cp",":".join(cp),"net.fabricmc.loader.impl.launch.knot.KnotServer","nogui"],
                 cwd=root, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True)
             server = launch()
@@ -81,9 +90,14 @@ def run(root, jar, evidence):
             connect = lambda: subprocess.Popen(client_args, cwd=client, stdout=cout, stderr=subprocess.STDOUT,
                 env=dict(os.environ, DISPLAY=display, LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="2", ALSOFT_DRIVERS="null"))
             game = connect()
-            lab.wait(log, lab.PLAYER+" joined the game", timeout=180, process=game)
+            lab.wait(log, "logged in with entity id", timeout=180, process=game)
             time.sleep(11)
-            cmd("gems admin give GemasLab 100 lab")
+            if addons:
+                lab.client_input(display, text="/asas")
+                snap("00-colecao")
+                lab.client_input(display, key="Escape")
+                time.sleep(1)
+            cmd("gems admin give GemasLab 50 lab")
             lab.client_input(display, text="/gems admin give gemaslab 1 lab")
             time.sleep(1)
             lab.client_input(display, text="/gemas")
@@ -96,25 +110,31 @@ def run(root, jar, evidence):
             lab.client_input(display,key="Escape")
             lab.client_input(display,text="/gemas asas")
             snap("10-atalho")
+            if addons:
+                click(display,49)
+                snap("10b-colecao")
             cmd("gems admin balance GemasLab")
             cmd("gems admin history GemasLab")
             records = log.read_text()
-            if records.count("DEBIT (✦ 50)") != 1 or "wing_01" not in records or "Total: §f✦ 50" not in records:
-                raise AssertionError("Expected a single wing_01 debit and balance 50")
+            if records.count("DEBIT (✦ 50)") != 1 or "wing_01" not in records or "Total: §f✦ 0" not in records:
+                raise AssertionError("Expected a single wing_01 debit and balance zero")
             lab.stop(game)
             lab.stop(server, "stop")
             pos = lab.nlines(log)
             server = launch()
             lab.wait(log, 'For help, type "help"', pos, 180, server)
             game = connect()
-            lab.wait(log, lab.PLAYER+" joined the game", pos, 180, game)
+            lab.wait(log, "logged in with entity id", pos, 180, game)
             time.sleep(10)
             lab.client_input(display, text="/gemas asas")
             snap("11-reinicio")
             click(display,11)
             snap("12-ja-comprada")
+            if addons:
+                click(display,49)
+                snap("13-colecao")
             cmd("gems admin balance GemasLab")
-            if "Total: §f✦ 50" not in log.read_text()[len(records):]:
+            if "Total: §f✦ 0" not in log.read_text()[len(records):]:
                 raise AssertionError("Balance lost on restart")
         finally:
             lab.stop(game)

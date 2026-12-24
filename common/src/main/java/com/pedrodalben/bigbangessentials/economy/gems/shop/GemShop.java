@@ -23,11 +23,27 @@ public final class GemShop {
 
     public static GemOperationResult purchase(GemsManager manager, UUID player, GemCatalog catalog,
                                               GemCatalog.Product quote) {
+        return purchase(manager, player, catalog, quote, quote.id());
+    }
+
+    /** Different confirmations have separate audit references but contend for a single permanent right. */
+    public static GemOperationResult purchase(GemsManager manager, UUID player, GemCatalog catalog,
+                                              GemCatalog.Product quote, String requestKey) {
+        if (requestKey == null || !requestKey.matches("[a-z0-9_:-]{1,96}"))
+            throw new IllegalArgumentException("Referência de compra inválida");
         if (!manager.shopAvailable()) return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
         if (!catalog.products().contains(quote)) throw new IllegalArgumentException("Oferta alterada");
         String key = prefix(player) + quote.id();
         return manager.debit(new GemDebitRequest(player, quote.price(), "gemshop", quote.id(), player,
-            key, quote.id(), Map.of()));
+            key, requestKey, Map.of()));
+    }
+
+    /** Trusted award sources only. No client command or packet exposes this operation. */
+    public static java.util.concurrent.CompletableFuture<GemOperationResult> awardEventAsync(
+            UUID player, long amount, String awardId) {
+        return java.util.concurrent.CompletableFuture.supplyAsync(() ->
+            event(
+                GemsManager.getInstance(), player, amount, awardId));
     }
 
     /** Server integrations only. Reference identifies one award, independent of recipient or amount. */
