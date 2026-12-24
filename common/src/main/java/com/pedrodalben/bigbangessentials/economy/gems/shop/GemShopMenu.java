@@ -1,0 +1,229 @@
+package com.pedrodalben.bigbangessentials.economy.gems.shop;
+
+import com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI;
+import com.pedrodalben.bigbangessentials.economy.gems.api.GemOperationFailure;
+import com.pedrodalben.bigbangessentials.economy.gems.domain.GemBalanceView;
+import com.pedrodalben.bigbangessentials.economy.gems.domain.GemTransaction;
+import com.pedrodalben.bigbangessentials.economy.gems.manager.GemsManager;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.*;
+import net.minecraft.world.item.*;
+import net.minecraft.world.item.component.ItemLore;
+import org.slf4j.LoggerFactory;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+
+import static net.minecraft.ChatFormatting.*;
+
+public final class GemShopMenu extends ChestMenu {
+    private static final String BALANCE = "bigbangessentials.gems.balance";
+    private static final String HISTORY = "bigbangessentials.gems.history";
+    private static final Set<UUID> BUSY = ConcurrentHashMap.newKeySet();
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM HH:mm")
+        .withZone(ZoneId.of("America/Sao_Paulo"));
+
+    private final ServerPlayer owner;
+    private final Map<Integer, Runnable> clicks = new HashMap<>();
+
+    private GemShopMenu(int id, ServerPlayer player) {
+        super(MenuType.GENERIC_9x6, id, player.getInventory(), new SimpleContainer(54), 6);
+        owner = player;
+    }
+
+    public static int open(ServerPlayer player, boolean wings) {
+        return request(player, wings ? "asas" : null, null, 0);
+    }
+
+    // One outstanding request per player. A committed purchase survives disconnects.
+    private static int request(ServerPlayer player, String category, GemCatalog.Product quote, int historyPage) {
+        UUID uuid = player.getUUID();
+        var server = player.server;
+        var prior = player.containerMenu;
+        var manager = GemsManager.getInstance();
+        if (!PermissionAPI.hasPermission(uuid, BALANCE)
+                || historyPage > 0 && !PermissionAPI.hasPermission(uuid, HISTORY)) {
+            player.sendSystemMessage(text("Sem permissão para esta tela.", RED));
+            return 0;
+        }
+        if (!BUSY.add(uuid)) return 0;
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                if (!manager.shopAvailable()) throw new IllegalStateException("Gemas desativadas");
+                var catalog = GemCatalog.load(icon -> item(icon) != Items.AIR);
+                String notice = null;
+                if (quote != null) {
+                    if (!catalog.products().contains(quote)) notice = "Oferta alterada. Confira os novos valores.";
+                    else if (manager.entitlements(uuid).contains(quote.id())) notice = "Já está na sua coleção.";
+                    else {
+                        var result = GemShop.purchase(manager, uuid, catalog, quote);
+                        notice = result.success() ? "Na sua coleção • " + quote.name()
+                            : result.failure() == GemOperationFailure.INSUFFICIENT_AVAILABLE_BALANCE
+                            ? "Saldo disponível insuficiente." : "Confira o histórico antes de tentar novamente.";
+                    }
+                }
+                return new View(catalog, manager.getBalanceView(uuid), manager.entitlements(uuid),
+                    historyPage > 0 ? manager.getHistory(uuid, historyPage, 21) : List.of(), notice);
+            } catch (Exception ex) {
+                throw new java.util.concurrent.CompletionException(ex);
+            }
+        }).whenComplete((view, error) -> {
+            BUSY.remove(uuid);
+            if (error != null) LoggerFactory.getLogger(GemShopMenu.class).error("Falha na loja de gemas", error);
+            server.execute(() -> {
+                if (server.getPlayerList().getPlayer(uuid) != player || player.containerMenu != prior
+                        || !PermissionAPI.hasPermission(uuid, BALANCE)) return;
+                if (error != null) {
+                    player.closeContainer();
+                    player.sendSystemMessage(text("Loja indisponível. Confira /gems history.", RED));
+                    return;
+                }
+                if (view.notice != null) player.sendSystemMessage(text(view.notice, AQUA));
+                if (historyPage > 0) {
+                    if (PermissionAPI.hasPermission(uuid, HISTORY)) view.history(player, historyPage);
+                } else if (category == null) view.home(player);
+                else view.category(player, category);
+            });
+        });
+        return 1;
+    }
+
+    private record View(GemCatalog catalog, GemBalanceView balance, Set<String> owned,
+                        List<GemTransaction> transactions, String notice) {
+        private void screen(ServerPlayer player, String title, Consumer<GemShopMenu> render) {
+            player.openMenu(new SimpleMenuProvider((id, inventory, viewer) -> {
+                var menu = new GemShopMenu(id, player);
+                for (int i = 0; i < 9; i++) {
+                    menu.put(i, Items.CYAN_STAINED_GLASS_PANE, " ", DARK_AQUA, null);
+                    menu.put(i + 45, Items.BLACK_STAINED_GLASS_PANE, " ", GRAY, null);
+                }
+                menu.put(4, Items.DIAMOND, balance.availableBalance() + " gemas disponíveis", AQUA, null,
+                    "Total • " + balance.totalBalance(), "Reservado • " + balance.heldBalance());
+                menu.put(45, Items.ARROW, "Início", YELLOW, () -> open(player, false));
+                menu.put(53, Items.BARRIER, "Fechar", RED, player::closeContainer);
+                render.accept(menu);
+                return menu;
+            }, Component.literal("✦ " + balance.availableBalance() + "  ›  " + title)));
+        }
+
+        void home(ServerPlayer player) {
+            screen(player, "Gemas • Carteira", menu -> {
+                menu.put(20, Items.CHEST, "Loja", GREEN, () -> categories(player), "Ver categorias e preços");
+                menu.put(22, Items.ELYTRA, "Minhas asas", AQUA, menu::collection, "Abrir a coleção • /asas");
+                if (PermissionAPI.hasPermission(player.getUUID(), HISTORY))
+                    menu.put(24, Items.WRITABLE_BOOK, "Histórico", GOLD, () -> request(player, null, null, 1),
+                        "Consultar movimentações");
+                menu.put(40, Items.NETHER_STAR, "Como conseguir gemas", LIGHT_PURPLE, null,
+                    "Participe de eventos do servidor.", "Compras pelo site em desenvolvimento.");
+            });
+        }
+
+        void categories(ServerPlayer player) {
+            screen(player, "Loja", menu -> {
+                int i = 0;
+                for (var c : catalog.categories())
+                    menu.put(catalog.categories().size() == 1 ? 22 : slot(i++), item(c.icon()), c.name(), GREEN, () -> category(player, c.id()), c.description());
+            });
+        }
+
+        void category(ServerPlayer player, String id) {
+            var group = catalog.categories().stream().filter(c -> id.equals(c.id())).findFirst();
+            if (group.isEmpty()) { categories(player); return; }
+            screen(player, group.get().name(), menu -> {
+                int i = 0;
+                var groupProducts = catalog.products().stream().filter(p -> id.equals(p.category())).toList();
+                for (var p : groupProducts) {
+                    boolean mine = owned.contains(p.id());
+                    int index = groupProducts.size() == 15 ? 11 + 9 * (i / 5) + i % 5 : slot(i);
+                    i++;
+                    menu.put(index, item(p.icon()), p.name(), mine ? GREEN : AQUA,
+                        mine ? null : () -> confirm(player, p), p.description(),
+                        mine ? "✓ Na coleção" : p.price() + " gemas • Ver detalhes");
+                    if (mine) menu.getContainer().getItem(index).set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+                }
+                menu.put(45, Items.ARROW, "Categorias", YELLOW, () -> categories(player));
+                menu.put(49, Items.ELYTRA, "Minhas asas", AQUA, menu::collection);
+            });
+        }
+
+        void confirm(ServerPlayer player, GemCatalog.Product p) {
+            screen(player, "Pagar " + p.price() + " gemas?", menu -> {
+                menu.put(22, item(p.icon()), p.name(), AQUA, null, p.description(), "Custo • " + p.price() + " gemas");
+                menu.put(30, Items.RED_CONCRETE, "Cancelar", RED, () -> category(player, p.category()));
+                long remaining = balance.availableBalance() - p.price();
+                if (remaining >= 0)
+                    menu.put(32, Items.LIME_CONCRETE, "Confirmar por " + p.price() + " gemas", GREEN,
+                        () -> request(player, p.category(), p, 0), "Saldo após a compra • " + remaining);
+                else menu.put(32, Items.GRAY_CONCRETE, "Saldo insuficiente", RED, null, "Faltam " + -remaining + " gemas");
+            });
+        }
+
+        void history(ServerPlayer player, int page) {
+            screen(player, "Histórico • " + page, menu -> {
+                int i = 0;
+                for (var tx : transactions) {
+                    long delta = tx.balanceAfter() - tx.balanceBefore();
+                    String label = "gemshop".equals(tx.source()) ? tx.purpose() : switch (String.valueOf(tx.source())) {
+                        case "event" -> "Evento";
+                        case "webstore" -> "Loja";
+                        default -> "Movimentação";
+                    };
+                    menu.put(slot(i++), Items.PAPER, label + " • " + (delta > 0 ? "+" : "") + delta,
+                        delta > 0 ? GREEN : delta < 0 ? GOLD : GRAY, null, DATE.format(Instant.ofEpochMilli(tx.timestamp())),
+                        "Saldo • " + tx.balanceAfter(), "Reservado • " + tx.heldAfter());
+                }
+                if (i == 0) menu.put(22, Items.BOOK, "Nenhuma movimentação", GRAY, null);
+                if (page > 1) menu.put(48, Items.ARROW, "Anterior", YELLOW, () -> request(player, null, null, page-1));
+                if (i == 21 && page < 1000) menu.put(50, Items.ARROW, "Próxima", YELLOW, () -> request(player, null, null, page+1));
+            });
+        }
+    }
+
+    private static int slot(int i) { return 10 + 9 * (i / 7) + i % 7; }
+    private static Item item(String icon) { return BuiltInRegistries.ITEM.get(ResourceLocation.parse(icon)); }
+    private static Component text(String s, ChatFormatting color) {
+        return Component.literal(s).withStyle(color).withStyle(style -> style.withItalic(false));
+    }
+
+    private void collection() {
+        owner.closeContainer();
+        var commands = owner.server.getCommands();
+        if (commands.getDispatcher().getRoot().getChild("asas") == null) {
+            owner.sendSystemMessage(text("A coleção de asas está indisponível neste servidor.", YELLOW));
+            return;
+        }
+        commands.performPrefixedCommand(owner.createCommandSourceStack(), "asas");
+    }
+
+    private void put(int slot, Item icon, String name, ChatFormatting color, Runnable click, String... lines) {
+        ItemStack stack = new ItemStack(icon);
+        stack.set(DataComponents.CUSTOM_NAME, text(name, color));
+        stack.set(DataComponents.LORE, new ItemLore(Arrays.stream(lines).map(l -> text(l, GRAY)).toList()));
+        if (name.isBlank()) stack.set(DataComponents.HIDE_TOOLTIP, net.minecraft.util.Unit.INSTANCE);
+        getContainer().setItem(slot, stack);
+        if (click != null) clicks.put(slot, click);
+    }
+
+    @Override public ItemStack quickMoveStack(Player player, int index) { return ItemStack.EMPTY; }
+
+    @Override public void clicked(int slot, int button, ClickType type, Player player) {
+        if (owner != player || owner.containerMenu != this || BUSY.contains(owner.getUUID())) return;
+        if (type == ClickType.PICKUP && button == 0 && getCarried().isEmpty()
+                && clicks.containsKey(slot) && PermissionAPI.hasPermission(owner.getUUID(), BALANCE))
+            clicks.get(slot).run();
+        if (owner.containerMenu == this) sendAllDataToRemote();
+    }
+}

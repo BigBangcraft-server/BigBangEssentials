@@ -1,0 +1,91 @@
+diff --git a/app/services/gems_sandbox_delivery.rb b/app/services/gems_sandbox_delivery.rb
+new file mode 100644
+--- /dev/null
++++ b/app/services/gems_sandbox_delivery.rb
+@@ -0,0 +1,38 @@
++# Only called from an authenticated claim in an isolated Rails test.
++# The normal EasyVip key and VIP workers must never dispatch this mode.
++class GemsSandboxDelivery
++  UUID_FORMAT = /\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/
++
++  def self.line(item:, payment:, now: Time.now)
++    raise "test only" unless Rails.env.test?
++    fulfillment = item.fulfillment
++    order = fulfillment.order
++    server = fulfillment.game_server
++    raise "wrong server" unless server.development? && server.slug == "bigmoncraft-sandbox"
++    raise "inactive claim" unless fulfillment.claimed? && fulfillment.lease_until && fulfillment.lease_until > now
++    raise "payment not confirmed" unless order.paid? && payment.approved? && payment.last_reconciled_at
++    raise "payment mismatch" unless payment.order_id == order.id && payment.currency == order.currency &&
++      payment.amount_cents == order.total_cents && payment.amount_cents.positive?
++    raise "invalid recipient" unless UUID_FORMAT.match?(order.recipient_uuid_snapshot.to_s)
++    raise "invalid line" unless item.pending? && item.quantity == 1 && item.delivery_mode == "sandbox_gems" &&
++      UUID_FORMAT.match?(item.line_item_id.to_s) && item.product_sku.to_s.match?(/\Asandbox_[a-z0-9_]{1,48}\z/) &&
++      item.order_item.order_id == order.id && item.order_item.variant_snapshot.fetch("easyvip_product_id") == item.product_sku
++
++    { lineId: item.line_item_id, recipient: order.recipient_uuid_snapshot,
++      sku: item.product_sku, server: server.slug, quantity: item.quantity }
++  end
++
++  def self.ack!(item:, payment:, receipt:)
++    raise "test only" unless Rails.env.test?
++    item.with_lock do
++      raise "receipt mismatch" unless item.line_item_id == receipt.fetch("lineId") &&
++        UUID_FORMAT.match?(receipt.fetch("transactionId").to_s)
++      if item.completed?
++        raise "receipt conflict" unless item.grant_id == receipt["transactionId"] && item.delivery_mode == "sandbox_gems"
++        next
++      end
++      line(item:, payment: payment.reload)
++      item.update!(status: :completed, grant_id: receipt["transactionId"], completed_at: Time.now)
++    end
++  end
++end
+diff --git a/script/gems_sandbox_smoke.rb b/script/gems_sandbox_smoke.rb
+new file mode 100644
+--- /dev/null
++++ b/script/gems_sandbox_smoke.rb
+@@ -0,0 +1,43 @@
++# Standalone fixture. No Rails boot, network, gateway, catalog or database.
++require "ostruct"
++require "json"
++require_relative "../app/services/gems_sandbox_delivery"
++raise "run standalone" if defined?(Rails)
++module Rails
++  def self.env = OpenStruct.new(test?: true)
++end
++order = OpenStruct.new(id: 1, paid?: true, recipient_uuid_snapshot: "00000000-0000-4000-8000-000000000001",
++                       currency: "TEST", total_cents: 1)
++payment = OpenStruct.new(order_id: 1, approved?: true, last_reconciled_at: Time.now, amount_cents: 1, currency: "TEST")
++def payment.reload = self
++server = OpenStruct.new(development?: true, slug: "bigmoncraft-sandbox")
++claim = OpenStruct.new(order: order, game_server: server, claimed?: true, lease_until: Time.now + 60)
++item = OpenStruct.new(fulfillment: claim, pending?: true, quantity: 1, delivery_mode: "sandbox_gems",
++                      line_item_id: "00000000-0000-4000-8000-000000000002", product_sku: "sandbox_fixture",
++                      order_item: OpenStruct.new(order_id: 1, variant_snapshot: { "easyvip_product_id" => "sandbox_fixture" }))
++def item.with_lock = yield
++def item.update!(**attrs)
++  self.completed = true
++  self.grant_id = attrs.fetch(:grant_id)
++end
++def item.completed? = completed
++def refused
++  yield
++  abort "invalid input accepted"
++rescue RuntimeError
++  true
++end
++line = -> { GemsSandboxDelivery.line(item:, payment:) }
++valid = line.call
++[[payment, :approved?, false], [payment, :amount_cents, 2], [payment, :last_reconciled_at, nil],
++ [server, :development?, false], [order, :paid?, false], [item, :quantity, 2], [item, :product_sku, "sandbox_other"],
++ [claim, :lease_until, Time.now - 1]].each do |object, key, invalid|
++  original = object[key]
++  object[key] = invalid
++  refused { line.call }
++  object[key] = original
++end
++receipt = { "lineId" => item.line_item_id, "transactionId" => "00000000-0000-4000-8000-000000000003" }
++2.times { GemsSandboxDelivery.ack!(item:, payment:, receipt:) }
++refused { GemsSandboxDelivery.ack!(item:, payment:, receipt: receipt.merge("transactionId" => item.line_item_id)) }
++puts JSON.generate(valid)

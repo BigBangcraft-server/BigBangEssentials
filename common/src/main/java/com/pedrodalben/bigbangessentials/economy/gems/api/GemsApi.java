@@ -1,0 +1,29 @@
+package com.pedrodalben.bigbangessentials.economy.gems.api;
+
+import com.pedrodalben.bigbangessentials.economy.gems.manager.GemsManager;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/** Stable server-to-server read contract. No dependence on the current catalog. */
+public final class GemsApi {
+    private GemsApi() {}
+
+    public static int version() { return 1; }
+
+    public static boolean ownsWing(UUID player, String wingId) {
+        return isWing(wingId) && entitlements(player).contains(wingId);
+    }
+
+    public static Set<String> wings(UUID player) {
+        return entitlements(player).stream().filter(GemsApi::isWing).collect(Collectors.toUnmodifiableSet());
+    }
+
+    public static Set<String> entitlements(UUID player) {
+        return GemsManager.getInstance().entitlements(player);
+    }
+
+    public static boolean isWing(String id) {
+        return id != null && id.matches("wing_(0[1-9]|1[0-5])");
+    }
+}

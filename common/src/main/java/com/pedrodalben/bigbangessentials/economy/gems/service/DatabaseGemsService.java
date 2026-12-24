@@ -6,6 +6,7 @@ import com.pedrodalben.bigbangessentials.database.DatabaseManager;
 import com.pedrodalben.bigbangessentials.database.DatabaseType;
 import com.pedrodalben.bigbangessentials.database.execution.DatabaseExecutor;
 import com.pedrodalben.bigbangessentials.economy.gems.api.*;
+import com.pedrodalben.bigbangessentials.economy.gems.shop.GemShop;
 import com.pedrodalben.bigbangessentials.economy.gems.config.GemConfig;
 import com.pedrodalben.bigbangessentials.economy.gems.domain.*;
 import com.pedrodalben.bigbangessentials.economy.gems.event.*;
@@ -60,6 +61,8 @@ public final class DatabaseGemsService implements GemsService {
         if (request == null || request.playerUuid() == null || request.amount() <= 0) return failure(GemOperationFailure.INVALID_AMOUNT);
         if (!valid(request.source()) || !valid(request.purpose())) return failure(GemOperationFailure.UNAUTHORIZED_SOURCE);
         String key = key(request.idempotencyKey(), "debit");
+        if (key.startsWith("bbe:owned:") && !GemShop.permanent(request))
+            return failure(GemOperationFailure.UNAUTHORIZED_SOURCE);
         Op op = mutateBalance("DEBIT", request.playerUuid(), request.amount(), request.source(), request.purpose(), request.actorUuid(), key,
                 request.externalReference(), request.metadata(), false);
         if (op.status.equals("COMPLETED")) post(new GemBalanceChangedEvent(request.playerUuid(), request.amount(), request.source(), request.purpose(), op.id, null, key, op.before, op.after, op.heldBefore, op.heldAfter));
@@ -169,6 +172,17 @@ public final class DatabaseGemsService implements GemsService {
         return database.getExecutor().queryList("gems.reservations.active", "SELECT reservation_id,player_uuid,amount,status,source,purpose,idempotency_key,external_reference,metadata_json,created_at,expires_at,captured_at,released_at FROM bbe_gem_reservations WHERE player_uuid=? AND status='ACTIVE' AND expires_at>? ORDER BY created_at", s -> { s.setString(1, playerUuid.toString()); s.setLong(2, System.currentTimeMillis()); }, this::mapReservation).join();
     }
 
+    public Set<String> entitlements(UUID player) {
+        String prefix = GemShop.prefix(player);
+        var keys = database.getExecutor().queryList("gems.entitlements",
+            "SELECT idempotency_key FROM bbe_gem_operations WHERE player_uuid=? AND operation_type='DEBIT' "
+            + "AND amount>0 AND status='COMPLETED' AND idempotency_key LIKE ?",
+            s -> { s.setString(1, player.toString()); s.setString(2, prefix + "%"); }, r -> r.getString(1)).join();
+        Set<String> result = new HashSet<>();
+        for (String key : keys) if (key.startsWith(prefix)) result.add(key.substring(prefix.length()));
+        return Set.copyOf(result);
+    }
+
     public List<GemTransaction> getHistory(UUID playerUuid, int page, int pageSize) {
         int safePage = Math.max(1, page), safeSize = Math.max(1, Math.min(pageSize, 100));
         return database.getExecutor().queryList("gems.history", "SELECT id,player_uuid,operation_type,amount,reservation_id,actor_uuid,source,purpose,idempotency_key,external_reference,metadata_json,created_at,balance_before,balance_after,held_before,held_after FROM bbe_gem_operations WHERE player_uuid=? ORDER BY created_at DESC LIMIT ? OFFSET ?", s -> { s.setString(1, playerUuid.toString()); s.setInt(2, safeSize); s.setInt(3, (safePage - 1) * safeSize); }, this::mapTransaction).join();
@@ -259,13 +273,21 @@ public final class DatabaseGemsService implements GemsService {
     }
 
     private Op mutateBalance(String type, UUID player, long amount, String source, String purpose, UUID actor, String key, String external, Map<String, String> metadata, boolean credit) {
+        boolean permanent = !credit && key.startsWith("bbe:owned:v1:");
         return transaction("gems." + type.toLowerCase(), c -> {
-            if (credit && findAccount(c, player) == null) ensureAccount(c, player);
+            if ((credit || permanent) && findAccount(c, player) == null) ensureAccount(c, player);
             Account account = lockAccountOrNull(c, player);
             String fp = fingerprint(type, player, amount, source, purpose, null, null, external, metadata);
             if (account == null) return rejectedOperation(c, player, type, amount, key, fp, source, purpose, null, external, metadata, GemOperationFailure.INSUFFICIENT_AVAILABLE_BALANCE.name(), config.balances.startingBalance, config.balances.startingBalance, 0, 0);
-            Op old = operation(c, key);
-            if (old != null) return compatible(old, fp, player, amount);
+            // MySQL REPEATABLE READ may have a snapshot from before waiting on the account.
+            // Locking reads see the receipt committed by the previous owner of that lock.
+            Op old = operation(c, key, true);
+            if (old != null) {
+                Op prior = compatible(old, fp, player, amount);
+                if (!"COMPLETED".equals(prior.status)) return prior;
+                return new Op(prior.id, prior.reservationId, player, amount, "REPLAY", prior.before,
+                    prior.after, prior.heldBefore, prior.heldAfter, null, fp);
+            }
             long heldBefore = account.held;
             long after;
             GemOperationFailure failure = null;
@@ -274,7 +296,9 @@ public final class DatabaseGemsService implements GemsService {
             if (failure == null && !credit && account.balance - heldBefore < amount) failure = GemOperationFailure.INSUFFICIENT_AVAILABLE_BALANCE;
             if (failure == null && after < 0) failure = GemOperationFailure.NEGATIVE_AMOUNT;
             if (failure == null && after > config.balances.maxBalance) failure = GemOperationFailure.MAX_BALANCE_EXCEEDED;
-            if (failure != null) return rejectedOperation(c, player, type, amount, key, fp, source, purpose, null, external, metadata, failure.name(), account.balance, account.balance, heldBefore, heldBefore);
+            // A declined quote is auditable, but must not consume the lifetime ownership key.
+            if (failure != null) return rejectedOperation(c, player, type, amount,
+                    permanent ? "bbe:declined:" + UUID.randomUUID() : key, fp, source, purpose, null, external, metadata, failure.name(), account.balance, account.balance, heldBefore, heldBefore);
             UUID tx = UUID.randomUUID();
             insertOperation(c, tx, player, type, amount, null, key, fp, source, purpose, actor, external, metadata, account.balance, after, heldBefore, heldBefore);
             updateAccount(c, player, after, account.held, account.version);
@@ -305,7 +329,12 @@ public final class DatabaseGemsService implements GemsService {
     private Op complete(Connection c, String key, String status, String error, long before, long after, long heldBefore, long heldAfter) throws SQLException { return complete(c, key, status, error, before, after, heldBefore, heldAfter, null, null); }
 
     private Op operation(Connection c, String key) throws SQLException {
-        try (var s = c.prepareStatement("SELECT id,player_uuid,amount,reservation_id,status,balance_before,balance_after,held_before,held_after,last_error,fingerprint FROM bbe_gem_operations WHERE idempotency_key=?")) {
+        return operation(c, key, false);
+    }
+
+    private Op operation(Connection c, String key, boolean currentRead) throws SQLException {
+        String suffix = currentRead && database.getType() == DatabaseType.MYSQL ? " FOR UPDATE" : "";
+        try (var s = c.prepareStatement("SELECT id,player_uuid,amount,reservation_id,status,balance_before,balance_after,held_before,held_after,last_error,fingerprint FROM bbe_gem_operations WHERE idempotency_key=?" + suffix)) {
             s.setString(1, key); try (var r = s.executeQuery()) {
                 if (!r.next()) return null;
                 return new Op(UUID.fromString(r.getString(1)), r.getString(4) == null ? null : UUID.fromString(r.getString(4)), UUID.fromString(r.getString(2)), r.getLong(3), r.getString(5), r.getLong(6), r.getLong(7), r.getLong(8), r.getLong(9), r.getString(10), r.getString(11));
@@ -405,7 +434,13 @@ public final class DatabaseGemsService implements GemsService {
     private Map<String, String> parseMetadata(String json) { try { Map<String, String> value = json == null ? null : gson.fromJson(json, new TypeToken<Map<String, String>>(){}.getType()); return value == null ? Map.of() : value; } catch (Exception e) { return Map.of(); } }
 
     private GemBalanceView view(UUID player, long total, long held) { return new GemBalanceView(player, total, held, total - held); }
-    private GemOperationResult result(Op op, String message) { if ("COMPLETED".equals(op.status)) return GemOperationResult.succeed(op.id, op.reservationId, view(op.playerUuid, op.after, op.heldAfter), message); GemOperationFailure f; try { f = GemOperationFailure.valueOf(op.error == null ? GemOperationFailure.UNKNOWN.name() : op.error); } catch (Exception e) { f = GemOperationFailure.UNKNOWN; } return GemOperationResult.fail(f, view(op.playerUuid, op.after, op.heldAfter), message); }
+    private GemOperationResult result(Op op, String message) {
+        if ("REPLAY".equals(op.status)) return GemOperationResult.succeed(op.id, op.reservationId,
+                view(op.playerUuid, op.after, op.heldAfter), "idempotent_success");
+        if ("COMPLETED".equals(op.status)) return GemOperationResult.succeed(op.id, op.reservationId,
+                view(op.playerUuid, op.after, op.heldAfter), message);
+        return GemOperationResult.fail(failure(op.error), view(op.playerUuid, op.after, op.heldAfter), message);
+    }
     private GemOperationResult failure(GemOperationFailure failure) { return GemOperationResult.fail(failure, failure.name().toLowerCase(Locale.ROOT)); }
     private GemOperationFailure failure(String value) { try { return GemOperationFailure.valueOf(value); } catch (Exception e) { return GemOperationFailure.UNKNOWN; } }
     private String key(String requested, String operation) { return requested == null || requested.isBlank() ? "gems:auto:" + operation + ":" + UUID.randomUUID() : requested; }

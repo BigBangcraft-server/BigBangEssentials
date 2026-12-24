@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.economy.gems.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.pedrodalben.bigbangessentials.economy.gems.shop.GemShopMenu;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -245,7 +246,10 @@ public class GemsCommand {
         for (String alias : aliases) {
             dispatcher.register(net.minecraft.commands.Commands.literal(alias)
                 .requires(GemsCommand::canUseGemsRoot)
-                .executes(GemsCommand::executeBalanceSelf)
+                .executes(ctx -> GemShopMenu.open(ctx.getSource().getPlayerOrException(), false))
+                .then(net.minecraft.commands.Commands.literal("asas")
+                    .executes(ctx -> GemShopMenu.open(ctx.getSource().getPlayerOrException(), true)))
+                .then(net.minecraft.commands.Commands.literal("saldo").executes(GemsCommand::executeBalanceSelf))
                 .then(net.minecraft.commands.Commands.literal("top")
                     .executes(ctx -> {
                         var player = ctx.getSource().getPlayerOrException();

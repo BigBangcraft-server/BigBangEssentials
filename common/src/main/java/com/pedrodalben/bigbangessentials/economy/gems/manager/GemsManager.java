@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.economy.gems.manager;
 
 import com.pedrodalben.bigbangessentials.economy.gems.api.*;
+import com.pedrodalben.bigbangessentials.economy.gems.shop.GemShop;
 import com.pedrodalben.bigbangessentials.economy.gems.config.GemConfig;
 import com.pedrodalben.bigbangessentials.economy.gems.domain.*;
 import com.pedrodalben.bigbangessentials.economy.gems.event.*;
@@ -44,7 +45,7 @@ public class GemsManager {
     private final ReentrantReadWriteLock stateLock = new ReentrantReadWriteLock(true);
     private GemsState currentState;
     private boolean dataIntegrityError = false;
-    private boolean shuttingDown = false;
+    private volatile boolean shuttingDown = false;
 
     // In-memory idempotency registry mapping key to record
     private final Map<String, IdempotencyRecord> idempotencyRegistry = new ConcurrentHashMap<>();
@@ -224,6 +225,8 @@ public class GemsManager {
 
     public GemOperationResult credit(GemCreditRequest request) {
         DatabaseGemsService database = databaseBackend();
+        if (request != null && ("webstore".equals(request.source()) || "event".equals(request.source()))
+                && !shopAvailable()) return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
         if (database != null) return database.credit(request);
         if (shuttingDown) return GemOperationResult.fail(GemOperationFailure.SHUTTING_DOWN, "Server is shutting down");
         if (!isGemsEnabled()) return GemOperationResult.fail(GemOperationFailure.DISABLED, "Gems system is disabled");
@@ -344,6 +347,12 @@ public class GemsManager {
 
     public GemOperationResult debit(GemDebitRequest request) {
         DatabaseGemsService database = databaseBackend();
+        if (request == null) return GemOperationResult.fail(GemOperationFailure.INVALID_AMOUNT, "invalid_request");
+        if ("gemshop".equals(request.source()) && !shopAvailable())
+            return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
+        if (request.idempotencyKey() != null && request.idempotencyKey().startsWith("bbe:owned:")
+                && !GemShop.permanent(request))
+            return GemOperationResult.fail(GemOperationFailure.UNAUTHORIZED_SOURCE, "reserved_key");
         if (database != null) return database.debit(request);
         if (shuttingDown) return GemOperationResult.fail(GemOperationFailure.SHUTTING_DOWN, "Server is shutting down");
         if (!isGemsEnabled()) return GemOperationResult.fail(GemOperationFailure.DISABLED, "Gems system is disabled");
@@ -1112,6 +1121,33 @@ public class GemsManager {
                 }
             }
             return Optional.empty();
+        } finally {
+            stateLock.readLock().unlock();
+        }
+    }
+
+    /** Never switch to a local legacy wallet during a database outage. */
+    public boolean shopAvailable() {
+        DatabaseManager db = DatabaseManager.getInstance();
+        return !shuttingDown && persistence.isGemsEnabled()
+            && (db.getConfig() == null || !db.getConfig().isEnabled() || db.isReady());
+    }
+
+    /** The committed debit is the entitlement, including after JSON-to-SQL migration. */
+    public Set<String> entitlements(UUID player) {
+        if (!shopAvailable()) throw new IllegalStateException("Gem storage unavailable");
+        String prefix = GemShop.prefix(player);
+        DatabaseGemsService database = databaseBackend();
+        if (database != null) return database.entitlements(player);
+        stateLock.readLock().lock();
+        try {
+            if (dataIntegrityError || currentState == null) throw new IllegalStateException("Gem state unavailable");
+            Set<String> result = new HashSet<>();
+            currentState.idempotencyRecords.forEach((key, op) -> {
+                if (key.startsWith(prefix) && player.equals(op.playerUuid) && "DEBIT".equals(op.operationType)
+                    && "SUCCESS".equals(op.resultStatus) && op.amount > 0) result.add(key.substring(prefix.length()));
+            });
+            return Set.copyOf(result);
         } finally {
             stateLock.readLock().unlock();
         }

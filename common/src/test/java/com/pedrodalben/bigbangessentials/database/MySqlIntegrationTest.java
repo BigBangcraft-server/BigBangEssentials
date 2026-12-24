@@ -104,6 +104,20 @@ class MySqlIntegrationTest {
             gemsConfig.balances.maxBalance = 1_000_000;
             DatabaseGemsService gems = new DatabaseGemsService(manager, gemsConfig);
             UUID gemPlayer = UUID.randomUUID();
+            UUID shopper = UUID.randomUUID();
+            var shop = com.pedrodalben.bigbangessentials.economy.gems.manager.GemsManager.getInstance();
+            var catalog = com.pedrodalben.bigbangessentials.economy.gems.shop.GemCatalog.defaults();
+            assertTrue(gems.credit(new GemCreditRequest(shopper, 100, "test", "event", null,
+                    "mysql:shop:" + shopper, null, Map.of())).success());
+            var purchases = java.util.stream.IntStream.range(0, 20).mapToObj(i ->
+                    java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                        com.pedrodalben.bigbangessentials.economy.gems.shop.GemShop.purchase(
+                            shop, shopper, catalog, catalog.products().getFirst()))).toList();
+            assertTrue(purchases.stream().map(java.util.concurrent.CompletableFuture::join)
+                    .allMatch(GemOperationResult::success));
+            assertEquals(1, purchases.stream().map(it -> it.join().transactionId()).distinct().count());
+            assertEquals(50, gems.getBalance(shopper).totalBalance());
+            assertEquals(java.util.Set.of("wing_01"), shop.entitlements(shopper));
             assertTrue(gems.credit(new GemCreditRequest(gemPlayer, 1_000, "mysql-test", "credit", null, "gems:initial:" + gemPlayer, null, Map.of())).success());
             var debits = java.util.stream.IntStream.range(0, 100)
                     .mapToObj(i -> java.util.concurrent.CompletableFuture.supplyAsync(() -> gems.debit(new GemDebitRequest(gemPlayer, 1, "mysql-test", "debit", null, "gems:debit:" + i, null, Map.of())))).toList();
