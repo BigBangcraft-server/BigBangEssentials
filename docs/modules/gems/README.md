@@ -7,7 +7,7 @@ Em desenvolvimento local. BigBangEssentials comum com entrada Fabric 1.21.1, Jav
 | Entrada | Ação | LuckPerms |
 | --- | --- | --- |
 | /gemas | Saldo disponível, reservas no diamante, loja e coleção | bigbangessentials.gems.balance |
-| /gemas asas | Vitrine de asas, detalhes e confirmação | bigbangessentials.gems.balance |
+| /gemas asas | Vitrine de asas, exige o canal do Addons na conexão | bigbangessentials.gems.balance |
 | Histórico na carteira | Movimentações do próprio UUID | balance mais bigbangessentials.gems.history |
 | /gemas saldo, /gems | Consulta textual | regras existentes |
 | /gemas top, /gemas shop, /cash | Ranking e AdminShop anteriores | regras existentes |
@@ -69,7 +69,9 @@ Rodar em cópia descartável porque o Gradle incrementa o build e as suítes ant
 ```sh
 bash gradlew --offline --no-daemon --no-configuration-cache :common:test --tests '*.economy.gems.*' --tests '*.api.BigBangEssentialsGemsApiTest' :fabric:remapJar
 ~/.local/bin/codex-minecraft --leve -- unshare -Urn python3 -B tools/bigmoncraft/ensaio_gemas_local.py CAMINHO_DO_JAR NOVA_PASTA_DE_EVIDENCIAS
-~/.local/bin/codex-minecraft -- unshare -Urn python3 -B tools/bigmoncraft/ensaio_gemas_local.py CAMINHO_DO_JAR OUTRA_PASTA_DE_EVIDENCIAS CAMINHO_DO_ADDONS
+~/.local/bin/codex-minecraft -- unshare -Urn python3 -B tools/bigmoncraft/ensaio_gemas_local.py CAMINHO_DO_JAR OUTRA_PASTA_DE_EVIDENCIAS ADDONS_ATUAL ADDONS_SEM_ASAS
 ```
+
+O modo leve verifica o bloqueio sem Addons e cria uma categoria mista apenas no mundo descartável. Confere que um produto genérico segue disponível enquanto o visual de asa está bloqueado. No ensaio completo, passe primeiro o JAR com asas e depois o antigo sem o canal. O servidor usa o atual em todas as etapas. Um único UUID entra primeiro com o cliente antigo e reconecta com o atual. O roteiro confere saldo, reservas, extrato, recibos e inventário. Após comprar a primeira asa e reiniciar, um segundo crédito de laboratório permite testar a segunda asa. Uma sonda descartável no cliente retira o receptor pelo Fabric com a confirmação aberta. A sonda existe apenas no diretório temporário do cliente de teste. Guardar capturas, pares de JSON, hashes e logs.
 
 O roteiro usa as bibliotecas já instaladas, LuckPerms, Fabric API, Xvfb e o aceite local do laboratório vanilla. Não usa mundo ou contas reais. Para reverter em homologação, interromper novas compras, preservar backup consistente da economia, retornar o JAR anterior e manter os recibos para conciliação. Não restaurar apenas o saldo. Nenhum dado de produção foi alterado.

@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.fabric;
 
 import com.pedrodalben.bigbangessentials.BigBangEssentials;
+import com.pedrodalben.bigbangessentials.economy.gems.shop.GemShopMenu;
 import com.pedrodalben.bigbangessentials.fabric.bank.BankCommands;
 import com.pedrodalben.bigbangessentials.fabric.bank.FabricBank;
 import com.pedrodalben.bigbangessentials.fabric.impl.FabricPlatformProvider;
@@ -10,6 +11,9 @@ import com.pedrodalben.bigbangessentials.util.Platform;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.resources.ResourceLocation;
 
 public class FabricModEntrypoint implements ModInitializer {
 
@@ -17,6 +21,12 @@ public class FabricModEntrypoint implements ModInitializer {
     public void onInitialize() {
         // Initialize Platform bridge
         Platform.init(new FabricPlatformProvider());
+
+        if (FabricLoader.getInstance().isModLoaded("bigminecraftaddons")) {
+            var channel = ResourceLocation.fromNamespaceAndPath("bigminecraftaddons", "wings/state_v1");
+            GemShopMenu.installWingSupport(player -> player.connection != null
+                    && player.connection.isAcceptingMessages() && ServerPlayNetworking.canSend(player, channel));
+        }
 
         // Install Fabric hologram metadata factory (relies on @Accessor mixin)
         TextDisplayMetadata.install(new FabricTextDisplayMetadataFactory());

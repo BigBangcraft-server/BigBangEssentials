@@ -1,4 +1,5 @@
 """Use codex-minecraft --leve -- unshare -Urn python3 -B ... <jar> <evidence>.
+For full coverage use codex-minecraft -- unshare -Urn python3 -B ... <jar> <evidence> <current-addons> <legacy-addons>.
 Requires the local offline runtime and a private namespace with only loopback.
 """
 import ctypes, json, os, select, shutil, socket, subprocess, sys, tempfile, time, zipfile
@@ -23,6 +24,43 @@ def click(display, slot):
             time.sleep(.15)
     finally: x.XCloseDisplay(d)
 
+def install_disconnect_fixture(root, client, cp):
+    # Temporary client-only mod. Fabric sends UNREGISTER over the real play connection.
+    work = root/"fixture"
+    work.mkdir()
+    with zipfile.ZipFile(client/"mods/fabric-api.jar") as api:
+        for name in api.namelist():
+            if name.startswith(("META-INF/jars/fabric-networking-api-v1-", "META-INF/jars/fabric-api-base-",
+                                "META-INF/jars/fabric-lifecycle-events-v1-")):
+                (work/Path(name).name).write_bytes(api.read(name))
+    source = work/"DropChannel.java"
+    source.write_text("""
+package lab;
+import java.nio.file.*;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+public class DropChannel implements ClientModInitializer {
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            try {
+                if (!Files.deleteIfExists(Path.of("drop-channel"))) return;
+                var id = ClientPlayNetworking.getReceived().stream()
+                    .filter(c -> c.toString().equals("bigminecraftaddons:wings/state_v1")).findFirst().orElseThrow();
+                if (ClientPlayNetworking.unregisterReceiver(id) == null) throw new AssertionError(id);
+                System.out.println("LAB UNREGISTER " + id);
+            } catch (java.io.IOException e) { throw new RuntimeException(e); }
+        });
+    }
+}
+""")
+    libraries = [*cp, str(lab.INTERMEDIARY), *map(str, work.glob("*.jar"))]
+    subprocess.run(["javac","-proc:none","--release","21","-cp",":".join(libraries),"-d",str(work),str(source)], check=True)
+    with zipfile.ZipFile(client/"mods/wing-probe.jar","w") as jar:
+        jar.writestr("fabric.mod.json", json.dumps({"schemaVersion":1,"id":"wing_probe","version":"1",
+            "environment":"client","entrypoints":{"client":["lab.DropChannel"]}}))
+        jar.write(work/"lab/DropChannel.class","lab/DropChannel.class")
+
 def run(root, jar, evidence):
     lab.PLAYER = "GemasLab"
     source = Path.home()/"Documentos/ChatGPT/bigbangcraft/cobblemon/servidor-teste/mods"
@@ -36,12 +74,16 @@ def run(root, jar, evidence):
         shutil.copyfile(path, mods/path.name)
     shutil.copytree(source/"luckperms/libs", mods/"luckperms/libs", ignore=shutil.ignore_patterns("*.db"))
     addons = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else None
+    legacy = Path(sys.argv[4]).resolve() if len(sys.argv) > 4 else None
     if addons:
         shared = [addons, lab.COBBLEMON, lab.GAME_MODS/"owo-lib-0.12.15.4+1.21.jar"]
         (client/"mods").mkdir()
         shutil.copyfile(next(mods.glob("fabric-api*.jar")), client/"mods/fabric-api.jar")
         for path in shared:
             shutil.copyfile(path, mods/path.name)
+            if legacy and path == addons:
+                path = legacy
+                (evidence/"legacy.sha256").write_text(lab.hashlib.sha256(path.read_bytes()).hexdigest())
             shutil.copyfile(path, client/"mods"/path.name)
         (evidence/"addons.sha256").write_text(lab.hashlib.sha256(addons.read_bytes()).hexdigest())
     config = root/"world/serverconfig/bigbangessentials/config.json"
@@ -57,6 +99,8 @@ def run(root, jar, evidence):
     client_args[2] = "-Xmx4G" if addons else "-Xmx1050m"
     cp = client_args[client_args.index("-cp")+1].split(":")
     cp = cp[:next(i for i,p in enumerate(cp) if "fabric-loader-" in p)+1]
+    if addons:
+        install_disconnect_fixture(root, client, cp)
     with zipfile.ZipFile(Path.home()/".gradle/caches/fabric-loom/1.21.1/minecraft-server.jar") as jarfile:
         for name in jarfile.namelist():
             if name.startswith(("META-INF/versions/", "META-INF/libraries/")) and name.endswith(".jar"):
@@ -70,6 +114,33 @@ def run(root, jar, evidence):
         time.sleep(1.3)
         ImageGrab.grab(xdisplay=display).save(evidence/(name+".png"))
         print(name, flush=True)
+    def audit(name, balance, owned):
+        start = len(log.read_text())
+        cmd("data get entity GemasLab Inventory")
+        cmd("gems admin balance GemasLab")
+        cmd("gems admin history GemasLab")
+        rows = log.read_text()[start:].splitlines()
+        inventory, = [r.split("entity data: ",1)[1] for r in rows if "entity data: " in r]
+        summary, = [r.split("Total: ",1)[1] for r in rows if "Total: " in r]
+        if summary != f"§f✦ {balance}§e | Available: §f✦ {balance}§e | Reserved: §f✦ 0":
+            raise AssertionError(summary)
+        history = [r.split("§7- §f",1)[1] for r in rows if "§7- §f" in r and "Purpose: " in r]
+        receipts = [r.split("Purpose: §f")[1] for r in history if "DEBIT (✦ 50)" in r]
+        if receipts != owned or not history or len(history) != sum(1 for r in history if "CREDIT (✦ 50)" in r) + len(owned):
+            raise AssertionError(history)
+        state = dict(inventory=inventory, balance=balance, reserved=0, entitlements=receipts, history=history)
+        (evidence/(name+".json")).write_text(json.dumps(state, ensure_ascii=False, indent=2))
+        return state
+
+    def blocked(action, name, owned):
+        before = audit(name+"-antes", 50, owned)
+        start = lab.nlines(evidence/"client.log")
+        action()
+        lab.wait(evidence/"client.log", "Atualize o Big Minecraft Addons", start, 12, game)
+        snap(name)
+        if audit(name+"-depois", 50, owned) != before:
+            raise AssertionError("Inventário ou carteira alterados em " + name)
+
     server = game = xvfb = None
     with log.open("w") as out, (evidence/"client.log").open("w") as cout:
         try:
@@ -92,12 +163,46 @@ def run(root, jar, evidence):
             game = connect()
             lab.wait(log, "logged in with entity id", timeout=180, process=game)
             time.sleep(11)
+            cmd("gems admin give GemasLab 50 lab")
+            if legacy or not addons:
+                lab.client_input(display, text="/gemas")
+                snap("antigo-carteira")
+                click(display,20)
+                snap("antigo-loja")
+                blocked(lambda: click(display,22), "antigo-categoria", [])
+                blocked(lambda: lab.client_input(display,text="/gemas asas"), "antigo-atalho", [])
+                if not addons:
+                    # Mixed category in the disposable world. Keep only one blocked wing and a generic product.
+                    path, = root.rglob("gem_shop.json")
+                    catalog = json.loads(path.read_text())
+                    catalog["products"] = [catalog["products"][0], dict(id="lab_cosmetic", category="asas",
+                        name="Teste", icon="minecraft:paper", description="Teste sem asas", price=50)]
+                    path.write_text(json.dumps(catalog))
+                    lab.client_input(display, text="/gemas asas")
+                    snap("mista-vitrine")
+                    click(display,10)
+                    snap("mista-asa-bloqueada")
+                    before = audit("mista-antes", 50, [])
+                    click(display,11)
+                    snap("mista-confirmar")
+                    click(display,32)
+                    snap("mista-compra")
+                    if audit("mista-depois", 0, ["lab_cosmetic"])["inventory"] != before["inventory"]:
+                        raise AssertionError("Inventário alterado")
+                    return
+                lab.stop(game)
+                (client/"mods"/legacy.name).unlink()
+                shutil.copyfile(addons, client/"mods"/addons.name)
+                pos = lab.nlines(log)
+                game = connect()
+                lab.wait(log, "logged in with entity id", pos, 180, game)
+                time.sleep(11)
+            initial = audit("novo-antes", 50, [])
             if addons:
                 lab.client_input(display, text="/asas")
                 snap("00-colecao")
                 lab.client_input(display, key="Escape")
                 time.sleep(1)
-            cmd("gems admin give GemasLab 50 lab")
             lab.client_input(display, text="/gems admin give gemaslab 1 lab")
             time.sleep(1)
             lab.client_input(display, text="/gemas")
@@ -113,11 +218,9 @@ def run(root, jar, evidence):
             if addons:
                 click(display,49)
                 snap("10b-colecao")
-            cmd("gems admin balance GemasLab")
-            cmd("gems admin history GemasLab")
-            records = log.read_text()
-            if records.count("DEBIT (✦ 50)") != 1 or "wing_01" not in records or "Total: §f✦ 0" not in records:
-                raise AssertionError("Expected a single wing_01 debit and balance zero")
+            after = audit("novo-depois", 0, ["wing_01"])
+            if initial["inventory"] != after["inventory"]:
+                raise AssertionError("A compra cosmética mudou o inventário")
             lab.stop(game)
             lab.stop(server, "stop")
             pos = lab.nlines(log)
@@ -133,9 +236,18 @@ def run(root, jar, evidence):
             if addons:
                 click(display,49)
                 snap("13-colecao")
-            cmd("gems admin balance GemasLab")
-            if "Total: §f✦ 0" not in log.read_text()[len(records):]:
-                raise AssertionError("Balance lost on restart")
+            if audit("novo-reinicio", 0, ["wing_01"]) != after:
+                raise AssertionError("Carteira ou inventário mudou no reinício")
+            if addons:
+                lab.client_input(display,key="Escape")
+                cmd("gems admin give GemasLab 50 lab")
+                lab.client_input(display,text="/gemas asas")
+                snap("14-vitrine")
+                click(display,12)
+                snap("15-confirmacao")
+                (client/"drop-channel").touch()
+                lab.wait(evidence/"client.log", "LAB UNREGISTER bigminecraftaddons:wings/state_v1", timeout=10, process=game)
+                blocked(lambda: click(display,32), "16-perda-canal", ["wing_01"])
         finally:
             lab.stop(game)
             lab.stop(xvfb)

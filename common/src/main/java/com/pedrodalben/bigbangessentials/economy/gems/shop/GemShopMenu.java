@@ -2,6 +2,7 @@ package com.pedrodalben.bigbangessentials.economy.gems.shop;
 
 import com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI;
 import com.pedrodalben.bigbangessentials.economy.gems.api.GemOperationFailure;
+import com.pedrodalben.bigbangessentials.economy.gems.api.GemsApi;
 import com.pedrodalben.bigbangessentials.economy.gems.domain.GemBalanceView;
 import com.pedrodalben.bigbangessentials.economy.gems.domain.GemTransaction;
 import com.pedrodalben.bigbangessentials.economy.gems.manager.GemsManager;
@@ -25,7 +26,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import static net.minecraft.ChatFormatting.*;
 
@@ -35,6 +38,20 @@ public final class GemShopMenu extends ChestMenu {
     private static final Set<UUID> BUSY = ConcurrentHashMap.newKeySet();
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM HH:mm")
         .withZone(ZoneId.of("America/Sao_Paulo"));
+
+    private static volatile Predicate<ServerPlayer> wingSupport = player -> false;
+
+    public static void installWingSupport(Predicate<ServerPlayer> support) {
+        wingSupport = Objects.requireNonNull(support);
+    }
+
+    // Query the current connection on the server thread. Never cache the result by UUID.
+    private static boolean requireWings(ServerPlayer player) {
+        if (wingSupport.test(player)) return true;
+        player.closeContainer();
+        player.sendSystemMessage(text("Atualize o Big Minecraft Addons e reconecte para comprar asas.", YELLOW));
+        return false;
+    }
 
     private final ServerPlayer owner;
     private final Map<Integer, Runnable> clicks = new HashMap<>();
@@ -59,6 +76,7 @@ public final class GemShopMenu extends ChestMenu {
             player.sendSystemMessage(text("Sem permissão para esta tela.", RED));
             return 0;
         }
+        if (quote != null && GemsApi.isWing(quote.id()) && !requireWings(player)) return 0;
         if (!BUSY.add(uuid)) return 0;
         CompletableFuture.supplyAsync(() -> {
             try {
@@ -69,6 +87,11 @@ public final class GemShopMenu extends ChestMenu {
                     if (!catalog.products().contains(quote)) notice = "Oferta alterada. Confira os novos valores.";
                     else if (manager.entitlements(uuid).contains(quote.id())) notice = "Já está na sua coleção.";
                     else {
+                        // Catalog and ledger reads may outlive the connection or the open confirmation.
+                        if (GemsApi.isWing(quote.id()) && !server.submit(() ->
+                                server.getPlayerList().getPlayer(uuid) == player && player.containerMenu == prior
+                                && PermissionAPI.hasPermission(uuid, BALANCE) && requireWings(player))
+                                .orTimeout(5, TimeUnit.SECONDS).join()) return null;
                         var result = GemShop.purchase(manager, uuid, catalog, quote, UUID.randomUUID().toString());
                         notice = result.success() ? "Na sua coleção • " + quote.name()
                             : result.failure() == GemOperationFailure.IDEMPOTENCY_CONFLICT
@@ -93,6 +116,7 @@ public final class GemShopMenu extends ChestMenu {
                     player.sendSystemMessage(text("Loja indisponível. Confira /gems history.", RED));
                     return;
                 }
+                if (view == null) return;
                 if (view.notice != null) player.sendSystemMessage(text(view.notice, AQUA));
                 if (historyPage > 0) {
                     if (PermissionAPI.hasPermission(uuid, HISTORY)) view.history(player, historyPage);
@@ -144,13 +168,18 @@ public final class GemShopMenu extends ChestMenu {
         void category(ServerPlayer player, String id) {
             var group = catalog.categories().stream().filter(c -> id.equals(c.id())).findFirst();
             if (group.isEmpty()) { categories(player); return; }
+            var groupProducts = catalog.products().stream().filter(p -> id.equals(p.category())).toList();
+            if (groupProducts.stream().allMatch(p -> GemsApi.isWing(p.id())) && !requireWings(player)) return;
             screen(player, group.get().name(), menu -> {
                 int i = 0;
-                var groupProducts = catalog.products().stream().filter(p -> id.equals(p.category())).toList();
                 for (var p : groupProducts) {
                     boolean mine = owned.contains(p.id());
                     int index = groupProducts.size() == 15 ? 11 + 9 * (i / 5) + i % 5 : slot(i);
                     i++;
+                    if (!mine && GemsApi.isWing(p.id()) && !wingSupport.test(player)) {
+                        menu.put(index, Items.BARRIER, p.name(), RED, null, "Atualize o Big Minecraft Addons para comprar asas.");
+                        continue;
+                    }
                     menu.put(index, item(p.icon()), p.name(), mine ? GREEN : AQUA,
                         mine ? null : () -> confirm(player, p), p.description(),
                         mine ? "✓ Na coleção" : p.price() + " gemas • Ver detalhes");
@@ -162,8 +191,9 @@ public final class GemShopMenu extends ChestMenu {
         }
 
         void confirm(ServerPlayer player, GemCatalog.Product p) {
+            if (GemsApi.isWing(p.id()) && !requireWings(player)) return;
             screen(player, "Pagar " + p.price() + " gemas?", menu -> {
-                String requirement = p.id().startsWith("wing_") ? "Requer o Addons atualizado" : "Compra permanente";
+                String requirement = GemsApi.isWing(p.id()) ? "Requer o Addons atualizado" : "Compra permanente";
                 menu.put(22, item(p.icon()), p.name(), AQUA, null, p.description(), requirement,
                     "Custo • " + p.price() + " gemas");
                 menu.put(30, Items.RED_CONCRETE, "Cancelar", RED, () -> category(player, p.category()));
