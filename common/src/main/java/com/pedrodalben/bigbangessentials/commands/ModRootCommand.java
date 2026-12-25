@@ -165,6 +165,16 @@ public class ModRootCommand {
 
     private static int showModuleDebug(CommandContext<CommandSourceStack> ctx) {
         String id = StringArgumentType.getString(ctx, "module");
+        var regions = com.pedrodalben.bigbangessentials.core.ModuleManager.getInstance().regions();
+        if ("regions".equals(id) && regions != null) {
+            if (!hasAdminPermission(ctx.getSource())) {
+                ctx.getSource().sendFailure(MessageUtil.error("Acesso administrativo necessário."));
+                return 0;
+            }
+            ctx.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal(
+                regions.describe(ctx.getSource())), false);
+            return 1;
+        }
         var health = com.pedrodalben.bigbangessentials.core.ModuleManager.getInstance().health(id);
         ctx.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal(
             id + ": " + health.state() + " — " + health.message() + " — startup=" + health.startupMillis() + "ms"), false);
@@ -178,6 +188,8 @@ public class ModRootCommand {
             return 0;
         }
         String id = StringArgumentType.getString(ctx, "module");
+        var regions = com.pedrodalben.bigbangessentials.core.ModuleManager.getInstance().regions();
+        if ("regions".equals(id) && regions != null) return regions.reload(ctx.getSource()) ? 1 : 0;
         if (!com.pedrodalben.bigbangessentials.core.ModuleManager.getInstance().isActive(id)) {
             ctx.getSource().sendFailure(net.minecraft.network.chat.Component.literal(
                 "Módulo " + id + " não está ativo; alterações de ativação exigem restart."));
@@ -216,6 +228,12 @@ public class ModRootCommand {
             } catch (Exception e) {
                 LOGGER.error("✗ Failed to reload configuration files: {}", e.getMessage(), e);
                 source.sendFailure(MessageUtil.error("Failed to reload configuration: " + e.getMessage()));
+            }
+
+            var regions = com.pedrodalben.bigbangessentials.core.ModuleManager.getInstance().regions();
+            if (regions != null) {
+                totalCount++;
+                if (regions.reload(source)) successCount++;
             }
 
             // Reload translations

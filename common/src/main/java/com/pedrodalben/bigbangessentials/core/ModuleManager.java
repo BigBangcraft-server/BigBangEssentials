@@ -14,6 +14,14 @@ public final class ModuleManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(ModuleManager.class);
     private static final ModuleManager INSTANCE = new ModuleManager();
     private final Map<String, Entry> modules = new LinkedHashMap<>();
+    private RegionModule regions;
+
+    public void installRegions(RegionModule service) {
+        regions = service;
+        register("regions", () -> true);
+    }
+
+    public RegionModule regions() { return regions; }
 
     public static ModuleManager getInstance() { return INSTANCE; }
 

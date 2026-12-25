@@ -76,3 +76,22 @@ tasks.named('jar', Jar) {
     from project(":common").sourceSets.main.output
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+// FTB ships newer Loom mixins. Remap just the compile-time API classes with this project's
+// Loom, leaving the installed mods intact. No FTB classes or resources enter the final jar.
+def ftbMods = providers.gradleProperty('ftbMods')
+['chunks':'2101.1.25', 'teams':'2101.1.12', 'library':'2101.1.41'].each { name, pinned ->
+    def artifact = "ftb-${name}-fabric"
+    def source = ftbMods.isPresent() ? new File(ftbMods.get(), "${artifact}-${pinned}.jar") :
+        configurations.detachedConfiguration(dependencies.create("dev.ftb.mods:${artifact}:${pinned}") {
+            transitive = false
+        }).singleFile
+    def target = file(".gradle/ftb-api/${artifact}-${pinned}.jar")
+    if (!target.exists() || target.lastModified() < source.lastModified()) {
+        target.parentFile.mkdirs()
+        ant.zip(destfile: target) {
+            zipfileset(src: source, includes: 'dev/ftb/**/*.class,fabric.mod.json,*.accesswidener,*.mixins.json')
+        }
+    }
+    dependencies { modCompileOnly files(target) }
+}

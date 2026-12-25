@@ -3,6 +3,9 @@
   "package": "com.pedrodalben.bigbangessentials.fabric.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "regions.EntityMixin",
+    "regions.PlayerMixin",
+    "regions.FoodMixin",
     "EntityAccessor",
     "InteractionAccessor",
     "BlockDisplayAccessor",
