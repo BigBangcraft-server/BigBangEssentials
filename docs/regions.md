@@ -2,6 +2,8 @@
 
 O módulo `regions` do BigBangEssentials cria `world/serverconfig/bigbangessentials/regions.yml` com `regions: []` no primeiro início. Nenhum terreno recebe regras por padrão. O arquivo pertence ao mundo. Não é preciso instalar BigBangRegions ou o protótipo BigMonCraft Spawn.
 
+Desde a build 1619 é possível usar o [filtro nativo por conexão](regions-native.md) sem atualizar o cliente. Ative `nativeCollision: true` na região junto com `noPush: true`. O padrão é desligado. Equipes mistas e o intervalo de entrega dos pacotes limitam essa opção.
+
 ## Preparar uma região
 
 1. Para o spawn, confira no servidor a equipe administrativa pelo campo `ftbteams:display_name` em `world/ftbteams/server/<UUID>.snbt`. Verifique os chunks em `world/ftbchunks/<UUID>.snbt`. Use o UUID do arquivo, mesmo se a equipe mudar de nome. Equipes de jogadores e parties são recusadas. O módulo não altera equipes ou claims.
@@ -38,15 +40,15 @@ regions:
 
 ## Compatibilidade e migração
 
-O Essentials Fabric decide as regras. O Addons atualizado recebe apenas a lista efetiva de chunks sem empurrão por dimensão pelo canal opcional `bigminecraftaddons:regions/no_push_v1`. O servidor envia o estado no login e em cada mudança de colisão, incluindo lista vazia ao desativar. O Addons limpa o estado ao desconectar. Um cliente atualizado funciona com servidor antigo. Clientes anteriores podem entrar e usam fome e queda normalmente, mas podem ser realmente deslocados. Para liberar a proteção completa distribua o Addons junto da próxima atualização do pack. Não instale o protótipo paralelo. Para reverter desative as regras e recarregue antes de restaurar os JARs anteriores.
+O Essentials Fabric decide as regras. O Addons atualizado recebe apenas a lista efetiva de chunks sem empurrão por dimensão pelo canal opcional `bigminecraftaddons:regions/no_push_v1`. O servidor envia o estado no login e em cada mudança de colisão, incluindo lista vazia ao desativar. O Addons limpa o estado ao desconectar. Um cliente atualizado funciona com servidor antigo. Sem o filtro nativo, clientes anteriores podem entrar e usam fome e queda normalmente, mas podem ser realmente deslocados. Para liberar a proteção completa distribua o Addons junto da próxima atualização do pack. Não instale o protótipo paralelo. Para reverter desative as regras e recarregue antes de restaurar os JARs anteriores.
 
 Na prova com dois clientes Fabric sem o filtro, só o servidor cancelava o impulso. A posição aceita pelo próprio servidor mudou em até 0,42 bloco dentro e 0,49 na borda, mesmo com jogadores imóveis. A previsão local é enviada como movimento. O controle nativo `collisionRule never` parou o deslocamento, mas também bloqueou um porco e seguiu ativo fora. Com `always`, o mesmo porco deslocou o jogador 0,61 bloco. Para equipes distintas, `pushOwnTeam` permitiu o empurrão na borda e `pushOtherTeams` bloqueou o contato entre não aliados, categoria que também inclui mobs sem equipe.
 
-O cliente usa uma única equipe por entrada do scoreboard. O pacote vanilla de equipe chama `Scoreboard.addPlayerToTeam`, que remove a associação anterior. Simular equipes só por pacotes também substituiria a associação vista pelo TAB, cores e prefixos. Editar a regra da equipe existente afeta outros integrantes. Corrigir a posição depois do impulso não distingue movimento voluntário, correnteza e outras fontes de velocidade. O filtro do Addons evita essas interferências.
+O cliente usa uma única equipe por entrada do scoreboard. O pacote vanilla de equipe chama `Scoreboard.addPlayerToTeam`, que remove a associação anterior. Transferir membros já associados para equipes simuladas por pacotes também substituiria a associação vista pelo TAB, cores e prefixos. Editar a regra da equipe existente afeta outros integrantes. Corrigir a posição depois do impulso não distingue movimento voluntário, correnteza e outras fontes de velocidade. O filtro do Addons evita essas interferências.
 
 ## Compilação
 
-No Essentials use Java 21 e `./gradlew --no-configuration-cache :fabric:remapJar :fabric:test`. A compilação usa as APIs de FTB Chunks 2101.1.25, Teams 2101.1.12 e Library 2101.1.41. Para trabalhar offline, indique `-PftbMods=/diretorio/dos/jars` com os três JARs Fabric originais. Não são incluídos no Essentials. Compile o Addons com o wrapper do projeto e incorpore o commit no próximo build integrado do pack.
+No Essentials use Java 21 e `./gradlew --no-configuration-cache :fabric:remapJar :fabric:test`. A compilação usa as APIs de FTB Chunks 2101.1.25, Teams 2101.1.12 e Library 2101.1.41. Para trabalhar offline, indique `-PftbMods=/diretorio/dos/jars` com os três JARs Fabric originais. Não são incluídos no Essentials. Se optar pelo filtro local, compile o Addons com o wrapper do projeto e incorpore o commit no próximo build integrado do pack.
 
 ## Validação de laboratório em 24/12/2026
 

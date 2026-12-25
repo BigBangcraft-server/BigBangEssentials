@@ -43,6 +43,7 @@ public final class Regions implements RegionModule {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> load(server, true));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             active = Index.EMPTY;
+            NativeView.reset();
             dirty = false;
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -57,6 +58,7 @@ public final class Regions implements RegionModule {
                 MODULES.failed("regions", ex);
             }
         });
+        ServerTickEvents.END_SERVER_TICK.register(NativeView::tick);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> sync(handler.player));
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (!(entity instanceof ServerPlayer) || !source.is(DamageTypes.FALL)) return true;
@@ -132,17 +134,18 @@ public final class Regions implements RegionModule {
         var counts = new HashMap<String,Integer>();
         active.byWorld().values().forEach(map -> map.values().forEach(r -> counts.merge(r.id(),1,Integer::sum)));
         var text = new StringBuilder("FTB=").append(ftb).append(" | ").append(dim).append(' ').append(pos)
+                .append(" | times mistos ignorados por visão=").append(NativeView.skippedTeams())
                 .append(" | efetiva=").append(current == null ? "nenhuma" : current.id());
         if (source.getEntity() instanceof ServerPlayer player)
             text.append(" | cliente=").append(ServerPlayNetworking.canSend(player, Frame.TYPE));
         for (var r : active.rules()) text.append("\n").append(r.id()).append(" p=").append(r.priority())
                 .append(' ').append(r.dimension()).append(r.team()==null ? " manual" : " FTB")
                 .append(" chunks=").append(counts.getOrDefault(r.id(),0)).append(" noHunger=").append(r.noHunger())
-                .append(" noFall=").append(r.noFall()).append(" noPush=").append(r.noPush());
+                .append(" noFall=").append(r.noFall()).append(" noPush=").append(r.noPush()).append(" nativeCollision=").append(r.nativeCollision());
         return text.toString();
     }
 
-    private static Selection at(Entity entity) {
+    static Selection at(Entity entity) {
         return active.at(entity.level().dimension().location(), entity.chunkPosition().toLong());
     }
 

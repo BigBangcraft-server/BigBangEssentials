@@ -9,7 +9,7 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 record Selection(String id, int priority, ResourceLocation dimension, UUID team, Bounds bounds,
-                 boolean noHunger, boolean noFall, boolean noPush) {
+                 boolean noHunger, boolean noFall, boolean noPush, boolean nativeCollision) {
     record Bounds(int minX, int minZ, int maxX, int maxZ) {
         Bounds {
             if (minX < -1875000 || minZ < -1875000 || maxX >= 1875000 || maxZ >= 1875000
@@ -23,7 +23,7 @@ record Selection(String id, int priority, ResourceLocation dimension, UUID team,
     }
 
     private static final Set<String> KEYS = Set.of("id","enabled","priority","dimension","team",
-            "chunks","noHunger","noFall","noPush");
+            "chunks","noHunger","noFall","noPush","nativeCollision");
 
     static List<Selection> read(Reader input) {
         var options = new LoaderOptions();
@@ -45,6 +45,8 @@ record Selection(String id, int priority, ResourceLocation dimension, UUID team,
                     || !(m.get("noHunger") instanceof Boolean hunger) || !(m.get("noFall") instanceof Boolean fall)
                     || !(m.get("noPush") instanceof Boolean push))
                 throw new IllegalArgumentException(id + ": confira dimensão, prioridade e booleanos obrigatórios");
+            if (m.containsKey("nativeCollision") && !(m.get("nativeCollision") instanceof Boolean))
+                throw new IllegalArgumentException(id + ": nativeCollision deve ser booleano");
             UUID team = null;
             if (m.containsKey("team")) {
                 var raw = String.valueOf(m.get("team"));
@@ -58,7 +60,7 @@ record Selection(String id, int priority, ResourceLocation dimension, UUID team,
                 bounds = new Bounds((int)c.get(0), (int)c.get(1), (int)c.get(2), (int)c.get(3));
             }
             if (team == null && bounds == null) throw new IllegalArgumentException(id + ": informe team ou chunks");
-            var selection = new Selection(id, priority, ResourceLocation.parse(dim), team, bounds, hunger, fall, push);
+            var selection = new Selection(id, priority, ResourceLocation.parse(dim), team, bounds, hunger, fall, push, Boolean.TRUE.equals(m.get("nativeCollision")));
             if (enabled) result.add(selection);
         }
         result.sort(Comparator.comparingInt(Selection::priority).reversed());

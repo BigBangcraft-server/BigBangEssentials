@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Fabric: optional [per-connection collision rules](docs/regions-native.md) for regions on existing clients. Mixed teams are skipped to preserve unrelated collisions.
+
 - Fabric: opt-in per-world region rules for food exhaustion, fall damage and player contact. Supports server-owned FTB claims and explicit chunk areas, admin diagnostics and atomic reloads. Full collision filtering requires the matching Addons client. See [regions](docs/regions.md).
 
 - Development only. The existing Gems wallet now opens a server-side shop at `/gemas` with available balance, history, categories and purchase confirmation. The 15 permanent wing cosmetics (`wing_01` through `wing_15`) start at 50 gems each. The names match the Addons collection. The shop checks the live Addons wing channel before offering a skin and again before charging. Older clients receive an update prompt and retain access to the wallet and other products. The free Andorinha follows the same flight rules.

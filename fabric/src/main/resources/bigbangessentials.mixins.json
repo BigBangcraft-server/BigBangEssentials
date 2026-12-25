@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "regions.EntityMixin",
+    "regions.TeamPacketsMixin",
     "regions.PlayerMixin",
     "regions.FoodMixin",
     "EntityAccessor",
