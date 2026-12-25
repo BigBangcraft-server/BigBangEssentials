@@ -1,0 +1,17 @@
+# Somente BigMonCraft. Ative no servidor do Porto e execute /bbsidebar reload (nível 4).
+# enabled false retorna ao Addons. visible false oculta estatísticas e mantém os objetivos.
+enabled: false
+visible: true
+title: '&6&lBigMonCraft'
+lines:
+  - '&bPorto dos Sinos'
+  - '&fMoney &e{money}'
+  - ''
+  - '&6- Jornada -'
+  - '&f{chapter}'
+  - '&fInsígnias &b{badges}'
+  - '&fLimite de treino &b{cap}'
+  - ''
+  - '&6- Treinador -'
+  - '&fGraduação &b{rank}'
+  - '&fMedalhas &b{medals}  &fElo &b{elo}'
