@@ -38,6 +38,7 @@ public class FabricModEntrypoint implements ModInitializer {
                 .installPresentation(new EditorPresentation());
         BigBangEssentials.init();
         FabricBank.register();
+        com.pedrodalben.bigbangessentials.fabric.sidebar.PortoSidebar.register();
 
         // Register Fabric-specific events
         com.pedrodalben.bigbangessentials.fabric.listener.FabricEvents.register();
