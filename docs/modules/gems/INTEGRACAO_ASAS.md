@@ -18,7 +18,7 @@ IDs permanentes `wing_01` a `wing_15`, inclusive, sem tradução. Usar UUID do G
 
 No build 1625 a abertura da loja exige uma decisão do servidor. Sem a propriedade JVM `bigbangessentials.gems.sales` explicitamente verdadeira, a vitrine não abre e a carteira recusa o débito de origem `gemshop` e créditos de origem `webstore`. A leitura de direitos, o histórico textual e o saldo não dependem dessa autorização. Os testes controlam a propriedade apenas em processos e carteiras descartáveis. Não há pagamento, catálogo externo ou transporte de pedidos nesta integração.
 
-A configuração da sidebar é independente de vendas. Para o BigMonCraft o modelo C usa `{missions}` após o saldo e omite o subtítulo. A negociação do cliente 0.8.17+porto.2 evita a sobreposição de estatísticas. A região do spawn usa o módulo de servidor com `nativeCollision` ligado e o identificador administrativo configurado no mundo. Mantenha dados operacionais fora do repositório.
+A configuração da sidebar é independente de vendas. Para o BigMonCraft o modelo C usa `{missions}` após o saldo e omite o subtítulo. A negociação do cliente 0.8.17+porto.3 evita a sobreposição de estatísticas. A região do spawn usa o módulo de servidor com `nativeCollision` ligado e o identificador administrativo configurado no mundo. Mantenha dados operacionais fora do repositório.
 
 ## Compatibilidade da compra no Fabric
 
