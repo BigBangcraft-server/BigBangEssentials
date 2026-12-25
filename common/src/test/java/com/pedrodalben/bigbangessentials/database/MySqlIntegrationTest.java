@@ -23,7 +23,18 @@ import java.nio.file.*;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.parallel.Isolated
 class MySqlIntegrationTest {
+    private static final String SALES = "bigbangessentials.gems.sales";
+    private String previous;
+    @org.junit.jupiter.api.BeforeEach void enableSandbox() {
+        previous = System.setProperty(SALES, "true");
+    }
+    @org.junit.jupiter.api.AfterEach void restoreSales() {
+        if (previous == null) System.clearProperty(SALES);
+        else System.setProperty(SALES, previous);
+    }
+
     @TempDir Path temp;
     @Test void mysqlMigrationsAndEconomyRoundTrip() throws Exception {
         String host = System.getenv("BBE_TEST_MYSQL_HOST");

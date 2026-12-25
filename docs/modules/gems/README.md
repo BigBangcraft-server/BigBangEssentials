@@ -2,6 +2,8 @@
 
 Em desenvolvimento local. BigBangEssentials comum com entrada Fabric 1.21.1, Java 21. O mod base BigMonCraft continua cuidando de suas integrações de mapa. O cliente recebe um baú vanilla de seis linhas. Aparência e seleção no Addons têm um [contrato separado](INTEGRACAO_ASAS.md). Não instalar nem anunciar esta versão de laboratório.
 
+**Loja fechada por padrão no 1625.** Ver [controle de abertura e direitos](INTEGRACAO_ASAS.md). As entradas de vitrine abaixo descrevem o ambiente de homologação com a abertura explícita.
+
 ## Uso e permissões
 
 | Entrada | Ação | LuckPerms |

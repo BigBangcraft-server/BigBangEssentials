@@ -4,6 +4,7 @@ Fabric dedicado 1.21.1, mod id `bigbangessentials`, Java 21. Dependência opcion
 ```java
 // com.pedrodalben.bigbangessentials.economy.gems.api.GemsApi
 public static int version(); // 1
+public static boolean salesEnabled(); // opt-in desde o build 1625
 public static boolean ownsWing(java.util.UUID player, String wingId);
 public static java.util.Set<String> wings(java.util.UUID player);
 public static java.util.concurrent.CompletableFuture<java.util.Set<String>> wingsAsync(java.util.UUID player);
@@ -12,6 +13,12 @@ public static java.util.concurrent.CompletableFuture<java.util.Set<String>> wing
 Consultar após SERVER_STARTED, ao abrir /asas e ao equipar. Preferir wingsAsync e aplicar o resultado na thread do servidor após revalidar sessão e UUID. As consultas síncronas podem esperar o banco. Não usar join no tick. Leitura de direitos persistentes vitalícios, sem durabilidade. Não consultar a cada tick. Mod ausente, versão desconhecida, erro ou indisponibilidade devem bloquear apenas skins pagas. Sem dependência de compilação, conferir isModLoaded("bigbangessentials") e usar Class.forName("com.pedrodalben.bigbangessentials.economy.gems.api.GemsApi").getMethod("ownsWing", UUID.class, String.class).invoke(null, uuid, id). Não manter cache entre telas.
 
 IDs permanentes `wing_01` a `wing_15`, inclusive, sem tradução. Usar UUID do GameProfile recebido pelo servidor após autenticação, nunca derivar de nick. BigBangEssentials é a única fonte dessas concessões. Débito e direito na mesma transação. /gemas asas abre a vitrine e /gemas abre a carteira. Esperamos /asas para coleção como comando do jogador, sem elevação. A sessão de asas controla seleção e renderização. Nenhuma gravação cruzada ou entrega via comando.
+
+## Vitrine fechada por padrão
+
+No build 1625 a abertura da loja exige uma decisão do servidor. Sem a propriedade JVM `bigbangessentials.gems.sales` explicitamente verdadeira, a vitrine não abre e a carteira recusa o débito de origem `gemshop` e créditos de origem `webstore`. A leitura de direitos, o histórico textual e o saldo não dependem dessa autorização. Os testes controlam a propriedade apenas em processos e carteiras descartáveis. Não há pagamento, catálogo externo ou transporte de pedidos nesta integração.
+
+A configuração da sidebar é independente de vendas. Para o BigMonCraft o modelo C usa `{missions}` após o saldo e omite o subtítulo. A negociação do cliente 0.8.17+porto.2 evita a sobreposição de estatísticas. A região do spawn usa o módulo de servidor com `nativeCollision` ligado e o identificador administrativo configurado no mundo. Mantenha dados operacionais fora do repositório.
 
 ## Compatibilidade da compra no Fabric
 

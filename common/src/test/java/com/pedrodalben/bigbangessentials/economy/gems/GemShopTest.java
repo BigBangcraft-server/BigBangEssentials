@@ -19,6 +19,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Isolated
 class GemShopTest {
+    private static final String SALES = "bigbangessentials.gems.sales";
+    private String previous;
+    @org.junit.jupiter.api.BeforeEach void enableSandbox() {
+        previous = System.setProperty(SALES, "true");
+    }
+    @org.junit.jupiter.api.AfterEach void restoreSales() {
+        if (previous == null) System.clearProperty(SALES);
+        else System.setProperty(SALES, previous);
+    }
+
     @TempDir Path temp;
     private final UUID player = UUID.randomUUID();
     private final GemCatalog catalog = GemCatalog.defaults();
@@ -27,6 +37,22 @@ class GemShopTest {
     @BeforeEach void legacyMode() {
         var db = DatabaseManager.getInstance();
         if (!db.isReady() && db.getConfig() != null) db.getConfig().enabled = false;
+    }
+
+    @Test void closingSalesRetainsReceiptsAndBlocksNewOrders() {
+        var manager = new GemsManager(temp.toFile());
+        try {
+            assertTrue(GemShop.event(manager, player, 100, "lab:1").success());
+            assertTrue(GemShop.purchase(manager, player, catalog, wing).success());
+            System.clearProperty(SALES);
+            assertFalse(GemsApi.salesEnabled());
+            assertEquals(GemOperationFailure.DISABLED,
+                GemShop.purchase(manager, player, catalog, catalog.products().get(1)).failure());
+            assertEquals(GemOperationFailure.DISABLED, manager.credit(new GemCreditRequest(player, 50,
+                "webstore", "sandbox_offer", null, "test:closed", "closed", Map.of())).failure());
+            assertEquals(50, manager.getBalanceView(player).availableBalance());
+            assertEquals(Set.of("wing_01"), manager.entitlements(player));
+        } finally { manager.shutdown(); }
     }
 
     @Test void catalogAndStaleQuote() throws Exception {

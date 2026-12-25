@@ -225,6 +225,8 @@ public class GemsManager {
 
     public GemOperationResult credit(GemCreditRequest request) {
         DatabaseGemsService database = databaseBackend();
+        if (request != null && "webstore".equals(request.source()) && !GemsApi.salesEnabled())
+            return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
         if (request != null && ("webstore".equals(request.source()) || "event".equals(request.source()))
                 && !shopAvailable()) return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
         if (database != null) return database.credit(request);
@@ -348,7 +350,7 @@ public class GemsManager {
     public GemOperationResult debit(GemDebitRequest request) {
         DatabaseGemsService database = databaseBackend();
         if (request == null) return GemOperationResult.fail(GemOperationFailure.INVALID_AMOUNT, "invalid_request");
-        if ("gemshop".equals(request.source()) && !shopAvailable())
+        if ("gemshop".equals(request.source()) && (!GemsApi.salesEnabled() || !shopAvailable()))
             return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
         if (request.idempotencyKey() != null && request.idempotencyKey().startsWith("bbe:owned:")
                 && !GemShop.permanent(request))

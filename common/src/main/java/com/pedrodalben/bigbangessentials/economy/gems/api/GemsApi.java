@@ -11,6 +11,11 @@ public final class GemsApi {
 
     public static int version() { return 1; }
 
+    /** Explicit server opt-in. A closed storefront must never hide ownership. */
+    public static boolean salesEnabled() {
+        return Boolean.getBoolean("bigbangessentials.gems.sales");
+    }
+
     public static boolean ownsWing(UUID player, String wingId) {
         return isWing(wingId) && entitlements(player).contains(wingId);
     }

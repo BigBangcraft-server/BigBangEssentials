@@ -67,6 +67,10 @@ public final class GemShopMenu extends ChestMenu {
 
     // One outstanding request per player. A committed purchase survives disconnects.
     private static int request(ServerPlayer player, String category, GemCatalog.Product quote, int historyPage) {
+        if (!GemsApi.salesEnabled()) {
+            player.sendSystemMessage(text("Loja de gemas fechada. Confira sua coleção em /asas.", YELLOW));
+            return 0;
+        }
         UUID uuid = player.getUUID();
         var server = player.server;
         var prior = player.containerMenu;
