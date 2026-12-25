@@ -144,8 +144,11 @@ public class NeoForgeMenuRenderer {
                     }
                 }
                 ItemStack stack = buildItemStack(itemDef, player, display);
-                if ("adminshop_root_menu".equals(menu.id()) && "inventory".equals(id)) {
-                    markRole(stack, "action");
+                if ("adminshop_root_menu".equals(menu.id())) {
+                    if ("inventory".equals(id)) markRole(stack, "action");
+                    if ("close".equals(id)) markRole(stack, "close");
+                } else if ("adminshop_review".equals(menu.id()) && "empty".equals(id)) {
+                    markRole(stack, "info");
                 } else if ("adminshop_review".equals(menu.id()) && ("all".equals(id) || "none".equals(id))) {
                     markRole(stack, "sale_" + id);
                 } else if ("adminshop_confirm".equals(menu.id())) {
