@@ -4,8 +4,8 @@ enabled: false
 visible: true
 title: '&6&lBigMonCraft'
 lines:
-  - '&bPorto dos Sinos'
   - '&fMoney &e{money}'
+  - '{missions}'
   - ''
   - '&6- Jornada -'
   - '&f{chapter}'

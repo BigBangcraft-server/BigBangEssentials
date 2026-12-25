@@ -43,12 +43,15 @@ record SidebarConfig(boolean enabled, boolean visible, String title, List<String
         String title = validate(map.get("title"));
         if (title.replaceAll("&[0-9a-flor]", "").isBlank() || title.contains("{"))
             throw new IllegalArgumentException("title");
+        if (lines.stream().filter(MissionRows.SLOT::equals).count() > 1)
+            throw new IllegalArgumentException("bloco de missões repetido");
         return new SidebarConfig(enabled, visible, title, lines.stream().map(SidebarConfig::validate).toList());
     }
 
     private static String validate(Object o) {
         if (!(o instanceof String line) || line.length() > 96 || line.chars().anyMatch(Character::isISOControl))
             throw new IllegalArgumentException("linha");
+        if (line.equals(MissionRows.SLOT)) return line;
         String plain = TOKEN.matcher(line).replaceAll("").replaceAll("&[0-9a-flor]", "");
         if (plain.matches(".*[{}&§].*")) throw new IllegalArgumentException("cor ou campo inválido");
         return line;

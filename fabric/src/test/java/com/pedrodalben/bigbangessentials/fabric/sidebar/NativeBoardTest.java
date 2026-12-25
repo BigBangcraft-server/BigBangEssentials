@@ -20,7 +20,8 @@ class NativeBoardTest {
             assertFalse(config.enabled());
             assertTrue(config.visible());
             assertEquals("&6&lBigMonCraft", config.title());
-            assertEquals("&bPorto dos Sinos", config.lines().getFirst());
+            assertFalse(config.lines().toString().contains("Porto dos Sinos"));
+            assertEquals(MissionRows.SLOT, config.lines().get(1));
             assertTrue(config.render(Map.of("money","$ 0,00")).contains("&fMoney &e$ 0,00"));
             assertFalse(config.lines().toString().matches(".*(Jogadores|Latência|Diárias).*"));
         }

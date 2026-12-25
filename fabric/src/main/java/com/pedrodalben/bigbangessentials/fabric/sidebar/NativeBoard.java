@@ -22,6 +22,13 @@ final class NativeBoard {
     static final String OWNER = "bbe_hud_owner";
     static final String NAME = "bbe_porto";
     private boolean owned;
+    private boolean tracksPins;
+
+    void tracking(boolean active, Consumer<Packet<?>> send) {
+        if (tracksPins == active) return;
+        send.accept(new ClientboundSetObjectivePacket(objective("bbe_pins", ""), active ? 0 : 1));
+        tracksPins = active;
+    }
     private String title;
     private List<String> rows = List.of();
 
@@ -52,6 +59,7 @@ final class NativeBoard {
             owned = true;
         }
         if (!manage || next.isEmpty()) {
+            tracking(false, send);
             // Removing our own objective detaches it without ever clearing a foreign display slot.
             if (title != null) send.accept(new ClientboundSetObjectivePacket(objective(NAME, ""), 1));
             title = null;
