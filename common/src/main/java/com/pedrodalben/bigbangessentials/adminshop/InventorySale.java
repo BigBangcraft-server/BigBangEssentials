@@ -35,6 +35,11 @@ record InventorySale(List<Line> lines) {
     int count() { return lines.stream().mapToInt(Line::count).sum(); }
     BigDecimal total() { return lines.stream().map(Line::total).reduce(BigDecimal.ZERO, BigDecimal::add); }
 
+    InventorySale toggle(InventorySale selection, String product) {
+        return new InventorySale(lines.stream()
+                .filter(line -> selection.lines.contains(line) != line.product.equals(product)).toList());
+    }
+
     static boolean allowed(ServerPlayer player) {
         return player != null && PermissionAPI.hasPermission(player.getUUID(),
                 AdminShopTransactionService.currencyPermission("money"));

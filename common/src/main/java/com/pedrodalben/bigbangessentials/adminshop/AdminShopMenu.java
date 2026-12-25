@@ -46,7 +46,7 @@ public final class AdminShopMenu {
             for (String name : new String[]{
                     "adminshop_money_menu.yml", "adminshop_gems_menu.yml",
                     "adminshop_root_menu.yml", "adminshop_category_menu.yml",
-                    "adminshop_transaction_menu.yml", "adminshop_inventory.yml", "adminshop_confirm.yml"
+                    "adminshop_transaction_menu.yml", "adminshop_review.yml", "adminshop_confirm.yml"
             }) {
                 java.nio.file.Path target = dir.resolve(name);
                 if ("adminshop_root_menu.yml".equals(name) && Files.isRegularFile(target)) {

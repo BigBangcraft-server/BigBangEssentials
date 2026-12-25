@@ -6,6 +6,7 @@ import com.pedrodalben.bigbangessentials.menu.action.*;
 import com.pedrodalben.bigbangessentials.menu.api.MenuService;
 import com.pedrodalben.bigbangessentials.menu.pagination.*;
 import com.pedrodalben.bigbangessentials.menu.session.MenuContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -14,7 +15,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 final class InventorySaleMenu implements MenuDataProvider, MenuActionHandler {
-    private static final String LIST = "adminshop_inventory";
+    private static final String LIST = "adminshop_review";
     private static final String CONFIRM = "adminshop_confirm";
     private static final Set<UUID> RUNNING = ConcurrentHashMap.newKeySet();
 
@@ -45,8 +46,10 @@ final class InventorySaleMenu implements MenuDataProvider, MenuActionHandler {
         values.put("quote", quote);
         values.put("original", original);
         values.put("page", page);
-        values.put("empty", groups == 0);
-        values.put("heading", groups == 0 ? "Nenhum item vendável" : "Vender · " + quote.count() + " itens · " + money(quote.total()));
+        values.put("empty", original.lines().isEmpty());
+        values.put("selected", groups > 0);
+        values.put("snapshot", player.getInventory().items.stream().map(ItemStack::copy).toList());
+        values.put("heading", "Itens disponíveis para venda");
         values.put("amount", quote.count());
         values.put("total", money(quote.total()));
         values.put("summary", first == null ? groups + " tipos de item" : first.name());
@@ -55,7 +58,7 @@ final class InventorySaleMenu implements MenuDataProvider, MenuActionHandler {
                 "adminshop", "sellall", UUID.randomUUID());
         String menu = confirm ? CONFIRM : LIST;
         int size = menus().getMenu(LIST).map(m -> Math.max(1, m.pagination().contentSlots().size())).orElse(1);
-        int index = confirm ? 1 : Math.min(page, Math.max(1, Math.ceilDiv(groups, size)));
+        int index = confirm ? 1 : Math.min(page, Math.max(1, Math.ceilDiv(original.lines().size(), size)));
         menus().openMenuFromBack(player, menu, "main", index, context, new ArrayDeque<>())
                 .thenAcceptAsync(result -> {
                     if (result == null || !result.success()) tell(player, "§cNão foi possível abrir a venda. Tente /shop.");
@@ -64,12 +67,13 @@ final class InventorySaleMenu implements MenuDataProvider, MenuActionHandler {
 
     public CompletionStage<MenuDataResult> provide(ServerPlayer player, MenuContext context, PaginationRequest request) {
         List<Map<String, Object>> rows = new ArrayList<>();
-        if (!(context.values().get("quote") instanceof InventorySale quote))
+        if (!(context.values().get("quote") instanceof InventorySale selected))
             return CompletableFuture.completedFuture(new MenuDataResult(rows, 0));
+        var quote = (InventorySale)context.values().getOrDefault("original", selected);
         int from = (request.page() - 1) * request.itemsPerPage();
         for (int i = from; i < Math.min(quote.lines().size(), from + request.itemsPerPage()); i++) {
             var line = quote.lines().get(i);
-            rows.add(Map.of("product", line.product(), "icon", line.item(), "label", line.name(),
+            rows.add(Map.of("mark", selected.lines().contains(line) ? "[x]" : "[ ]", "product", line.product(), "icon", line.item(), "label", line.name(),
                     "quantity", line.count(), "unit", money(line.unit()), "subtotal", money(line.total())));
         }
         return CompletableFuture.completedFuture(new MenuDataResult(rows, quote.lines().size()));
@@ -90,22 +94,31 @@ final class InventorySaleMenu implements MenuDataProvider, MenuActionHandler {
         if ("back".equals(action)) { AdminShopCommand.openStore(player.createCommandSourceStack(), "money"); return; }
         if (!(c.context().values().get("quote") instanceof InventorySale quote)) return;
         int page = LIST.equals(c.menu().id()) ? c.session().getCurrentPageIndex() : (Integer)c.context().values().get("page");
-        if ("cancel".equals(action)) { open(player, page); return; }
-        if (quote.lines().isEmpty() || !player.containerMenu.getCarried().isEmpty()) {
+        if (!(c.context().values().get("original") instanceof InventorySale original)
+                || !(c.context().values().get("snapshot") instanceof List<?> snapshot)) return;
+        if (!player.containerMenu.getCarried().isEmpty()) {
             tell(player, "§eGuarde os itens no inventário e abra a venda novamente.");
             return;
         }
-        InventorySale current = InventorySale.quote(player);
+        var slots = player.getInventory().items;
+        if (!original.equals(InventorySale.quote(player)) || snapshot.size() != slots.size()
+                || java.util.stream.IntStream.range(0, slots.size()).anyMatch(i ->
+                    !(snapshot.get(i) instanceof ItemStack stack) || !ItemStack.matches(stack, slots.get(i)))) {
+            changed(player, page);
+            return;
+        }
         if (LIST.equals(c.menu().id())) {
-            if (!quote.equals(current)) { changed(player, page); return; }
-            if ("one".equals(action)) {
-                String id = c.param("product", String.class);
-                quote = new InventorySale(quote.lines().stream().filter(line -> line.product().equals(id)).toList());
-                if (quote.lines().size() != 1) return;
-            } else if (!"all".equals(action)) return;
-            show(player, quote, true, page, current);
-        } else if (CONFIRM.equals(c.menu().id()) && "confirm".equals(action)) {
-            if (!current.equals(c.context().values().get("original"))) { changed(player, page); return; }
+            switch (action == null ? "" : action) {
+                case "toggle" -> show(player, original.toggle(quote, c.param("product", String.class)), false, page, original);
+                case "all" -> show(player, original, false, page, original);
+                case "none" -> show(player, new InventorySale(List.of()), false, page, original);
+                case "review" -> {
+                    if (!quote.lines().isEmpty()) show(player, quote, true, page, original);
+                }
+            }
+        } else if (CONFIRM.equals(c.menu().id()) && "cancel".equals(action)) {
+            show(player, quote, false, page, original);
+        } else if (CONFIRM.equals(c.menu().id()) && "confirm".equals(action) && !quote.lines().isEmpty()) {
             player.closeContainer();
             if (!RUNNING.add(player.getUUID())) return;
             var idle = player.containerMenu;
@@ -123,14 +136,18 @@ final class InventorySaleMenu implements MenuDataProvider, MenuActionHandler {
                 }
                 if (error != null) tell(player, "§cVenda interrompida. Confira o saldo antes de tentar novamente.");
                 else if (result.failure != null) tell(player, result.failure);
-                if (player.containerMenu == idle) open(player, page);
+                if (player.containerMenu == idle) reset(player, page);
             }, player.server);
         }
     }
 
     private static void changed(ServerPlayer player, int page) {
-        tell(player, "§eA loja ou o inventário mudou. Revise os novos valores.");
-        open(player, page);
+        tell(player, "§eA loja ou o inventário mudou. Seleção limpa. Revise os valores.");
+        reset(player, page);
+    }
+
+    private static void reset(ServerPlayer player, int page) {
+        show(player, new InventorySale(List.of()), false, page, InventorySale.quote(player));
     }
 
     private static final class Progress {

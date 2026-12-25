@@ -144,7 +144,13 @@ public class NeoForgeMenuRenderer {
                     }
                 }
                 ItemStack stack = buildItemStack(itemDef, player, display);
-                if (menu.id().startsWith("pokemarket_") || counted(menu)) {
+                if ("adminshop_root_menu".equals(menu.id()) && "inventory".equals(id)) {
+                    markRole(stack, "action");
+                } else if ("adminshop_review".equals(menu.id()) && ("all".equals(id) || "none".equals(id))) {
+                    markRole(stack, "sale_" + id);
+                } else if ("adminshop_confirm".equals(menu.id())) {
+                    markRole(stack, "detail".equals(id) ? "info" : "action");
+                } else if (menu.id().startsWith("pokemarket_") || counted(menu)) {
                     String role = switch (id) {
                         case "previous", "next", "back", "close", "apply", "clear_filters", "results", "search" -> id;
                         case "prev_btn" -> "previous";
@@ -233,6 +239,9 @@ public class NeoForgeMenuRenderer {
                     markPokemon(stack, itemData);
                 }
                 if ("pokemarket.listings".equals(source)) markRole(stack, "listing");
+                if ("adminshop.root".equals(source)) markRole(stack, "category");
+                if ("adminshop.inventory".equals(source))
+                    markRole(stack, "[x]".equals(stringOverrides.get("mark")) ? "sale_checked" : "sale_unchecked");
                 inv.setItem(slot, stack);
             }
         }

@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Fabric 1.21.1. The shop separates inventory sales from categories. Players can select types across pages, review the total and cancel or confirm. Changed offers and inventory contents clear the selection.
+
 - Fabric 1.21.1, build 1625. Combines the native Porto sidebar and tracked missions with server-side FTB region rules, permanent wing receipts and Gyms-compatible inventory sales. Gem storefront and web credits default to disabled. Existing entitlements remain readable.
 
 - Fabric: optional [per-connection collision rules](docs/regions-native.md) for regions on existing clients. Mixed teams are skipped to preserve unrelated collisions.

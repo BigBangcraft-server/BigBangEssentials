@@ -82,6 +82,24 @@ class InventorySaleTest {
         }
     }
 
+    @Test void deselectionIsByProductAndCannotAddUnknownItems() {
+        var lines = new ArrayList<InventorySale.Line>();
+        int[] counts = {64, 11, 12, 2};
+        String[] prices = {"6.40", "0.15", "0.53", "0.60"};
+        for (int i = 0; i < counts.length; i++)
+            lines.add(new InventorySale.Line("p" + i, "item" + i, "Name", counts[i], counts[i], 64,
+                    new BigDecimal(prices[i]), 2, RoundingMode.HALF_UP));
+        var full = new InventorySale(lines);
+        assertEquals(89, full.count());
+        assertEquals(new BigDecimal("418.81"), full.total());
+        var partial = full.toggle(full, "p0");
+        assertEquals(25, partial.count());
+        assertEquals(new BigDecimal("9.21"), partial.total());
+        assertEquals(partial, full.toggle(partial, "unknown"));
+        assertEquals(full, full.toggle(partial, "p0"));
+        assertEquals(11, full.toggle(new InventorySale(List.of()), "p1").count());
+    }
+
     @Test void pagesAreDisjointAndSnapshotIsImmutable() throws Exception {
         var lines = new ArrayList<InventorySale.Line>();
         for (int i=0;i<36;i++) lines.add(new InventorySale.Line("p"+i,"item","Name",1,1,64,BigDecimal.ONE,2,RoundingMode.HALF_UP));

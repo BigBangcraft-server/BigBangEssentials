@@ -1,4 +1,4 @@
-id: adminshop_inventory
+id: adminshop_review
 schema-version: 2
 size: 54
 title: "&2{context:heading}"
@@ -13,33 +13,36 @@ pagination:
 dynamic-item-template:
   item:
     material-id: "{icon}"
-    display-name: "&f{quantity}x {label} &a· {subtotal}"
+    display-name: "&f{mark} {label}"
     lore:
-      - "&7Preço unitário: &f{unit}"
-      - "&7Total deste tipo: &a{subtotal}"
-      - ""
-      - "&eClique para revisar só este tipo"
+      - "&f{quantity}x &7· &f{unit} &7cada"
+      - "&7Total: &a{subtotal}"
+      - "&eClique para marcar ou desmarcar"
   actions:
     - type: adminshop_inventory
-      params: { mode: "one", product: "{product}" }
+      params: { mode: "toggle", product: "{product}" }
 pages:
   main:
     default-page: true
     items:
       all:
-        slot: 4
+        slot: 3
+        item: { material-id: "minecraft:lime_dye", display-name: "&aSelecionar todos" }
+        render-conditions: [{ type: context_equals, params: { key: empty, value: "false" } }]
+        actions: [{ type: adminshop_inventory, params: { mode: "all" } }]
+      none:
+        slot: 5
+        item: { material-id: "minecraft:gray_dye", display-name: "&eDesmarcar todos" }
+        render-conditions: [{ type: context_equals, params: { key: empty, value: "false" } }]
+        actions: [{ type: adminshop_inventory, params: { mode: "none" } }]
+      apply:
+        slot: 49
         item:
           material-id: minecraft:emerald_block
-          display-name: "&a&lVender tudo &f· {context:total}"
-          lore:
-            - "&f{context:amount} itens &7em todas as páginas"
-            - "&eClique para revisar e confirmar"
-        render-conditions:
-          - type: context_equals
-            params: { key: empty, value: "false" }
-        actions:
-          - type: adminshop_inventory
-            params: { mode: "all" }
+          display-name: "&aVender selecionados · {context:amount} · {context:total}"
+          lore: ["&7Todas as páginas · Revise antes de confirmar"]
+        render-conditions: [{ type: context_equals, params: { key: selected, value: "true" } }]
+        actions: [{ type: adminshop_inventory, params: { mode: "review" } }]
       empty:
         slot: 0
         item:
