@@ -29,6 +29,15 @@ public final class PortoSidebar {
     private static final Map<ServerGamePacketListenerImpl,Session> sessions = new HashMap<>();
     private static SidebarConfig config = SidebarConfig.OFF;
 
+    record Pins(List<String> ids) implements CustomPacketPayload {
+        static final Type<Pins> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath("bigbangessentials", "sidebar/pins_v1"));
+        static final StreamCodec<FriendlyByteBuf,Pins> CODEC = StreamCodec.composite(
+                ByteBufCodecs.collection(java.util.ArrayList::new, ByteBufCodecs.stringUtf8(70), 4),
+                Pins::ids, Pins::new);
+        public Type<Pins> type() { return TYPE; }
+    }
+
     record Visibility(boolean visible) implements CustomPacketPayload {
         static final Type<Visibility> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath("bigbangessentials", "sidebar/visibility_v1"));
@@ -48,6 +57,14 @@ public final class PortoSidebar {
     public static void register() {
         PayloadTypeRegistry.playC2S().register(Visibility.TYPE, StreamCodec.composite(
                 ByteBufCodecs.BOOL, Visibility::visible, Visibility::new));
+        PayloadTypeRegistry.playC2S().register(Pins.TYPE, Pins.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Pins.TYPE, (message, context) -> {
+            var session = sessions.get(context.player().connection);
+            if (session != null) {
+                session.keys = message.ids().stream().filter(k -> k.matches("(fixed|[0-9]{1,19})/[a-z0-9_-]{1,48}"))
+                        .distinct().limit(4).toList();
+            }
+        });
         // No signal from a legacy client means no session and no native packets.
         ServerPlayNetworking.registerGlobalReceiver(Visibility.TYPE, (message, context) -> {
             var player = context.player();
@@ -89,6 +106,7 @@ public final class PortoSidebar {
 
     private static final class Session {
         boolean visible;
+        List<String> keys = List.of();
         final NativeBoard board = new NativeBoard();
         final SidebarMoney wallet = new SidebarMoney();
         String balance = SidebarMoney.UNKNOWN;
@@ -118,7 +136,9 @@ public final class PortoSidebar {
             if (config.lines().stream().anyMatch(line -> line.contains("{money}")))
                 wallet.tick(p.getUUID(), tick, value -> balance = value);
             data.put("money", balance);
-            board.update(true, config.title(), config.render(data), p.connection::send);
+            var pins = config.lines().contains(MissionRows.SLOT) ? MissionRows.read(p, keys) : List.<String>of();
+            board.tracking(!pins.isEmpty(), p.connection::send);
+            board.update(true, config.title(), MissionRows.merge(config.render(data), pins), p.connection::send);
         }
     }
 }
