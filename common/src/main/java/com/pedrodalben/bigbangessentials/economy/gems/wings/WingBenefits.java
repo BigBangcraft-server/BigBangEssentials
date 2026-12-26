@@ -133,7 +133,7 @@ public final class WingBenefits {
         });
     }
 
-    // Only simulate the selected effect. No live adapter is registered, even in simulation mode.
+    // Apply policy to the selected effect only. Fabric limits the trial to supported triggers.
     Optional<Decision> simulate(Session s, Effect trigger, Cursor cursor, long now, long sequence,
                                 Attempt attempt) {
         Rule r = rules.get(s.wing);

@@ -145,6 +145,21 @@ public final class Regions implements RegionModule {
         return text.toString();
     }
 
+    // Reserve a full chunk around the tester so the mining target cannot cross a claim.
+    public static boolean openForWingLab(ServerPlayer player) {
+        if (!MODULES.isRunning("regions") || dirty || FabricLoader.getInstance().isModLoaded("bigbangregions")
+                || (!ftb && (FabricLoader.getInstance().isModLoaded("ftbchunks")
+                || active.rules().stream().anyMatch(rule -> rule.team() != null)))) return false;
+        var pos = player.chunkPosition();
+        for (int x = pos.x - 1; x <= pos.x + 1; x++) {
+            for (int z = pos.z - 1; z <= pos.z + 1; z++) {
+                if (active.at(player.level().dimension().location(), ChunkPos.asLong(x,z)) != null
+                        || (ftb && Claims.claimed(player, x, z))) return false;
+            }
+        }
+        return true;
+    }
+
     static Selection at(Entity entity) {
         return active.at(entity.level().dimension().location(), entity.chunkPosition().toLong());
     }

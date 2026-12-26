@@ -1,6 +1,14 @@
 # Asas • proposta de integração após 1.0.14
 
-Bases de leitura 3bafd159 (Essentials 1628) e e1c46213 (Addons porto.5). Minecraft 1.21.1 Fabric, Cobblemon 1.8.4F. Todos os modelos custam 50 gemas. Nenhum benefício está ativo ou anunciado. O arquivo test.properties fica fora dos recursos. A simulação só é ligada em memória no teste.
+Bases Vitrine 1630, Essentials 9e4933bd e Addons 957a721. Minecraft 1.21.1 Fabric, Cobblemon 1.8.4F. Todos os modelos custam 50 gemas. Nenhum benefício está ativo ou anunciado. O arquivo test.properties fica fora dos recursos. A política do ensaio Fabric usa wing-lab.properties dentro do JAR.
+
+## Ensaio Fabric isolado
+
+Apenas 01, 05, 06 e 14 têm conectores neste candidato. Os outros onze continuam exclusivamente na simulação. Sem a propriedade JVM `-Dbigbangessentials.wings.trialPlayer=<UUID-do-testador>` nenhum jogador recebe bônus. Para testar usar mundo descartável, PvP desligado, somente o testador conectado, vitrine e vendas fechadas, Addons Vitrine.2, bigWingFlight ligado e recibos de laboratório. Não usar conta real. A propriedade não efetua compra nem cria recibo. Não ligar em produção.
+
+A consulta do Addons exige asa equipada, sessão atual, canal e regras de voo, sem necessidade de planar. O ensaio exige também 60 s iniciais após login ou respawn, no mínimo 30 s após troca, dano ou veto de voo, ausência de poções e de atributos concorrentes e ausência de proteção no chunk e nos oito vizinhos. O carregamento de BigBangRegions bloqueia o ensaio inteiro por precaução. Os direitos são lidos ao selecionar e a cada 200 ticks, expiram sem resposta e são descartados ao desconectar. Uma revogação pode levar até 200 ticks para ser observada. O intervalo da cura é compartilhado entre trocas. Reconectar reaplica a espera máxima de 60 s.
+
+O evento de sprint afeta somente a quarta chamada de exaustão em ServerPlayer.checkMovementStatistics de 1.21.1. Os dois caminhos de cura natural em FoodData.tick passam pelo mesmo limitador. Caminhada e mineração usam atributos transitórios com ID único. A loja continua com as descrições antigas e o mesmo preço. Retirar a propriedade e iniciar apenas o mundo descartável sem ela desativa o ensaio.
 
 ## Catálogo aprovado e limites iniciais de laboratório
 
@@ -43,6 +51,6 @@ A extensão precisa correlacionar uma tentativa original e natural ao UUID e à 
 ## Evidência e pendências
 
 - Executar sh tools/wing-perks/check.sh com Java 21. Testa os 15 cálculos, recibos, desativação, veto individual de 15 verificações, troca, revisão obsoleta, arquivo temporário de cursor, intervalo, limites, fronteira, sobreposição e repetição. Não acessa conta.
-- AttributeTest usa classes Minecraft mapeadas e bootstrap local, sem mundo. Executar com -ea e o classpath de desenvolvimento 1.21.1. Confere +5% sem acúmulo e retirada em caminhada e mineração. WingServerEffects também calcula os valores de cura e queda. Não há registro de callbacks.
+- AttributeTest usa classes Minecraft mapeadas e bootstrap local, sem mundo. Executar com -ea e o classpath de desenvolvimento 1.21.1. Confere +5% sem acúmulo e retirada em caminhada e mineração. WingServerEffects também calcula os valores de cura e queda. WingTrialTest exercita o adaptador Fabric com atributos reais, servidor, jogador, zonas, recibos e seleção simulados. Não comprova a aplicação dos mixins em uma partida.
 - Falta integrar a coleta autoritativa dos vetos, a transação durável de cursor e o despacho por evento. Consumir o cursor uma única vez por UUID e sequência monotônica, inclusive em reconexão e migração. A gravação de teste não equivale a persistência de produção. Para itens, exigir idempotência por transação e inventário disponível. Validar com dois jogadores, cliente antigo, arena e fronteiras reais, desconexão, respawn, revogação, PvP e janela de cura. Não habilitar parcialmente um modelo sem homologar.
-- Integração em commits separados sobre os candidatos. As branches principais locais não contêm ambos os candidatos. Incorporar pelo integrador após conciliar o rollout e a vitrine. Reversão por omissão dos commits, sem migração.
+- Base da Vitrine já integrada. Este incremento modifica somente o Essentials. Reversão sem migração pelo JAR anterior.

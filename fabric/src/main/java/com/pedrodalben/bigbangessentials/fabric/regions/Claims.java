@@ -7,6 +7,11 @@ import java.util.HashSet;
 import java.util.Set;
 
 final class Claims {
+    static boolean claimed(net.minecraft.server.level.ServerPlayer player, int x, int z) {
+        return FTBChunksAPI.api().getManager().getChunk(
+                new dev.ftb.mods.ftblibrary.math.ChunkDimPos(player.level().dimension(), x, z)) != null;
+    }
+
     static void listen() {
         ClaimedChunkEvent.After update = (source, chunk) -> {
             var team = chunk.getTeamData().getTeam();

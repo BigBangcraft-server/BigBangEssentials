@@ -11,19 +11,27 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 
 import static com.pedrodalben.bigbangessentials.economy.gems.wings.WingBenefits.*;
 
-/** Unregistered server adapter for the isolated candidate. No tick or damage hook installed. */
+/** Server adapter for the explicitly opted-in Fabric trial. */
 final class WingServerEffects {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("bigbangessentials", "wing");
     private final Method candidate;
 
     WingServerEffects() throws ReflectiveOperationException {
-        candidate = Class.forName("com.pedrodalben.bigminecraftaddons.wings.WingServer")
-                .getMethod("benefitCandidateV1", ServerPlayer.class);
+        this(Class.forName("com.pedrodalben.bigminecraftaddons.wings.WingServer")
+                .getMethod("benefitCandidateV1", ServerPlayer.class));
+    }
+
+    WingServerEffects(Method method) {
+        candidate = method;
+    }
+
+    String selected(ServerPlayer player) throws ReflectiveOperationException {
+        return (String) candidate.invoke(null, player);
     }
 
     // Caller supplies a fresh receipt snapshot from GemsApi.wingsAsync, current vetoes and event cursor.
     // Never retain Session across a tick. Recheck live selection before applying a result.
-    private Optional<Decision> evaluate(ServerPlayer player, WingBenefits policy, Session session,
+    Optional<Decision> evaluate(ServerPlayer player, WingBenefits policy, Session session,
                                         Effect effect, Cursor cursor, long now, long sequence) {
         try {
             if (!player.server.isSameThread() || !player.getUUID().equals(session.player())
@@ -84,7 +92,8 @@ final class WingServerEffects {
     static void apply(AttributeInstance attribute, Optional<Decision> decision, Effect target) {
         if (attribute == null) return;
         var current = attribute.getModifier(ID);
-        var selected = decision.filter(d -> d.rule().effect() == target);
+        var selected = decision.filter(d -> d.rule().effect() == target)
+                .filter(d -> attribute.getModifiers().stream().allMatch(m -> m.id().equals(ID)));
         if (selected.isEmpty()) {
             if (current != null) attribute.removeModifier(ID);
             return;
