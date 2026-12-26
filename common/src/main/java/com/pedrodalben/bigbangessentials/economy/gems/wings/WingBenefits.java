@@ -107,9 +107,16 @@ public final class WingBenefits {
     private final Map<String, Rule> rules = new HashMap<>();
     private final boolean simulation;
     private final int radius;
+    final boolean naturalBands;
+
+    boolean inArea(Effect effect, double squared) {
+        int limit = naturalBands ? (effect == Effect.LOCAL_SPAWN ? 32 : 64) : radius;
+        return squared >= (naturalBands ? 256 : 0) && squared <= limit * limit;
+    }
 
     WingBenefits(Properties config) {
         simulation = "true".equals(config.getProperty("simulation"));
+        naturalBands = simulation && "jade32-eclipse64".equals(config.getProperty("naturalBands"));
         radius = Integer.parseInt(config.getProperty("radius", "10"));
         if (radius < 1 || radius > 10) throw new IllegalArgumentException("radius");
         var seen = EnumSet.noneOf(Effect.class);
@@ -146,8 +153,7 @@ public final class WingBenefits {
             if (attempt == null || !s.player.equals(attempt.source) || attempt.revision != s.revision
                     || attempt.sequence != sequence || !attempt.natural || !attempt.exclusive
                     || !attempt.sameWorld || !attempt.safeTarget || !attempt.original || !attempt.belowCap
-                    || attempt.playersInRange != 1 || !(attempt.distanceSquared >= 0
-                    && attempt.distanceSquared <= radius * radius)
+                    || attempt.playersInRange != 1 || !inArea(trigger, attempt.distanceSquared)
                     || !(attempt.baseProbability > 0 && attempt.baseProbability < 1)) return Optional.empty();
             probability = OptionalDouble.of(Math.min(1, attempt.baseProbability * (1 + r.value / 100.0)));
         } else if (attempt != null) return Optional.empty();

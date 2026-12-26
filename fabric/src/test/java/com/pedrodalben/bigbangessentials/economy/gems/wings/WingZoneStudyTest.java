@@ -37,7 +37,20 @@ class WingZoneStudyTest {
                 length,zone.getHeight(),width);
     }
 
-    @Test void twoAccountsAndOwner() throws Exception {
+    @Test void twoAccountsAndOwner() throws Exception { exercise(false); }
+
+    @Test void optInBands() throws Exception {
+        var positions = Map.of(10,2f, 16,3f, 32,1f, 33,4f);
+        var adjusted = LocalWeights.adjust(positions,x -> x*x,(d,p) -> p*1.1,true);
+        assertEquals(2f,adjusted.get(10));
+        assertEquals(4.4,adjusted.get(16)+adjusted.get(32),1e-5);
+        assertEquals(3.6,adjusted.get(33),1e-5);
+        var scarce = Map.of(32,100f,33,1f);
+        assertSame(scarce,LocalWeights.adjust(scarce,x -> x*x,(d,p) -> fail(),true));
+        exercise(true);
+    }
+
+    private void exercise(boolean bands) throws Exception {
         var p = mock(ServerPlayer.class);
         var server = mock(MinecraftServer.class);
         var field = ServerPlayer.class.getDeclaredField("server");
@@ -58,8 +71,8 @@ class WingZoneStudyTest {
         when(cause.getEntityUUID()).thenReturn(id);
         when(cause.getEntity()).thenReturn(p);
         when(cause.getSpawner()).thenReturn(spawner);
-        var original = new SpawningZoneInput(cause,level,13,-7,-4,8,16,8);
-        var zone = rectangle(original,16);
+        var original = new SpawningZoneInput(cause,level,bands ? 28 : 13,-7,-4,8,16,8);
+        var zone = bands ? original : rectangle(original,16);
         assertEquals(original.getCenter(),zone.getCenter());
         assertSame(cause,zone.getCause());
         assertEquals(64,zone.getLength()*zone.getWidth());
@@ -69,24 +82,32 @@ class WingZoneStudyTest {
         var pos = mock(SpawnablePosition.class);
         when(pos.getCause()).thenReturn(cause);
         when(pos.getWorld()).thenReturn(level);
-        when(pos.getPosition()).thenReturn(new BlockPos(9,0,0));
+        when(pos.getPosition()).thenReturn(new BlockPos(bands ? 29 : 9,0,0));
         var far = mock(SpawnablePosition.class);
         when(far.getCause()).thenReturn(cause);
         when(far.getWorld()).thenReturn(level);
-        when(far.getPosition()).thenReturn(new BlockPos(16,0,0));
+        when(far.getPosition()).thenReturn(new BlockPos(bands ? 34 : 16,0,0));
         when(p.distanceToSqr(16.5,1,.5)).thenReturn(272.5d);
         var info = new SelectingSpawnInformation();
         info.getSpawnablePositionWeights().put(pos,1f);
         info.getSpawnablePositionWeights().put(far,15f);
         var details = Map.<SpawnDetail,SelectingSpawnInformation>of(mock(PokemonSpawnDetail.class),info);
         when(p.distanceToSqr(9.5,1,.5)).thenReturn(90.5d);
+        when(p.distanceToSqr(29.5,1,.5)).thenReturn(870.5d);
+        when(p.distanceToSqr(34.5,1,.5)).thenReturn(1190.5d);
         var action = mock(PokemonSpawnAction.class);
         when(action.getSpawnablePosition()).thenReturn(pos);
         var props = new PokemonProperties();
         var config = new Properties();
         try (var stream = getClass().getResourceAsStream("/wing-lab.properties")) { config.load(stream); }
         config.setProperty("simulation","true");
+        if (bands) config.setProperty("naturalBands","jade32-eclipse64");
         var policy = new WingBenefits(config);
+        if (bands) {
+            assertFalse(policy.inArea(WingBenefits.Effect.LOCAL_SHINY,255.99));
+            assertTrue(policy.inArea(WingBenefits.Effect.LOCAL_SHINY,4096));
+            assertFalse(policy.inArea(WingBenefits.Effect.LOCAL_SHINY,4096.01));
+        }
         var effects = new WingServerEffects(WingZoneStudyTest.class.getMethod("candidate",ServerPlayer.class));
         try (var api = mockStatic(GemsApi.class); var regions = mockStatic(Regions.class)) {
             regions.when(() -> Regions.openForWingLab(p)).thenReturn(true);
@@ -105,11 +126,16 @@ class WingZoneStudyTest {
             when(spawner.getUuid()).thenReturn(foreignId);
             assertSame(info,NaturalRoll.area(spawner,zone,() -> NaturalRoll.weights(info,details)));
             when(spawner.getUuid()).thenReturn(id);
+            if (bands) {
+                assertSame(info,NaturalRoll.area(spawner,zone,() -> NaturalRoll.weights(info,details)));
+                regions.when(() -> Regions.openWingTarget(eq(p),any(BlockPos.class))).thenReturn(true);
+            }
             var result = NaturalRoll.area(spawner,zone,() -> NaturalRoll.weights(info,details));
             assertEquals(1.1,result.getSpawnablePositionWeights().get(pos),1e-6);
             assertEquals(14.9,result.getSpawnablePositionWeights().get(far),1e-6);
             assertEquals(1,info.getSpawnablePositionWeights().get(pos));
             assertSame(info,NaturalRoll.area(spawner,zone,() -> NaturalRoll.weights(info,details)));
+            if (bands) when(action.getSpawnablePosition()).thenReturn(far);
             wing = "wing_04";
             trial.update();
             when(server.getTickCount()).thenReturn(2501);
@@ -128,7 +154,12 @@ class WingZoneStudyTest {
                 NaturalRoll.copied(props);
                 assertEquals(8192f,NaturalRoll.shiny(new PokemonProperties(),p,8192));
                 assertEquals(8192f,NaturalRoll.shiny(props,null,8192));
-                assertEquals(8192/1.1,NaturalRoll.shiny(props,p,8192),.001);
+                float rate = NaturalRoll.shiny(props,p,8192);
+                assertEquals(8192/1.1,rate,.001);
+                // An exactly representable Kotlin nextFloat value between the two thresholds.
+                float draw = 2100f / (1<<24);
+                assertFalse(draw < 1f/8192);
+                assertTrue(draw < 1f/rate);
                 assertEquals(8192f,NaturalRoll.shiny(props,p,8192));
                 throw new IllegalArgumentException("cancelled");
             }));

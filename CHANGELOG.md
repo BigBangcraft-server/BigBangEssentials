@@ -6,6 +6,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 - Isolate staging receipt and notification queues, check buyer revocations per request and verify the MySQL server certificate. Add a sandbox-only signed redelivery test and offline route checks. No change to the standard mod or VIP.
 
+- Add an opt-in Fabric trial for Jade position weights at 16–32 blocks and Eclipse shiny odds at 16–64 blocks. Keep the ten-block default and sales unchanged. See tools/wing-perks/BANDS-FABRIC.md.
+
 - Separate staging tool for read-only buyer receipts with client certificate authentication, package prices and HTTPS forwarding to the sandbox Orders handler. No public route or live payments.
 
 - Opt-in Fabric sandbox for five gem packs, private Pix map, signed order notifications, reconciliation and idempotent SQL credit. Standard builds keep the preview and omit the payment module. No real payments.

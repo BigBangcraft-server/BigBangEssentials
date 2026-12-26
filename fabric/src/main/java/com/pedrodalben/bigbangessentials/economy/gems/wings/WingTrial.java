@@ -98,6 +98,7 @@ public final class WingTrial {
                 var properties = new Properties();
                 properties.load(stream);
                 properties.setProperty("simulation", "true");
+                properties.setProperty("naturalBands",System.getProperty("bigbangessentials.wings.naturalBands",""));
                 var policy = new WingBenefits(properties);
                 var effects = new WingServerEffects();
                 trials = p -> {
@@ -203,6 +204,9 @@ public final class WingTrial {
                 && trial.session(true) != null;
     }
 
+    boolean bands() { return policy.naturalBands; }
+    boolean jadeReady() { return previous.equals("wing_02") && tick()/20 >= cursor.nextSecond(); }
+
     double local(Effect effect, UUID source, double distance, double base) {
         if (natural(player) != this || !NaturalIsolation.alone(player)) return base;
         Session s = session(true);
@@ -214,7 +218,10 @@ public final class WingTrial {
         var decision = policy.simulate(s, effect, cursor, tick()/20, sequence, attempt);
         if (decision.isEmpty()) return base;
         cursor = decision.get().next();
-        return decision.get().probability().orElseThrow();
+        double adjusted = decision.get().probability().orElseThrow();
+        if (bands()) org.slf4j.LoggerFactory.getLogger("WingTrial").info(
+                "natural {} d2={} base={} adjusted={} sequence={}",effect,distance,base,adjusted,sequence);
+        return adjusted;
     }
 
     void update() {

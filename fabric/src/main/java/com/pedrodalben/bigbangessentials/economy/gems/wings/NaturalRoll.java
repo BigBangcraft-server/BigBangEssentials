@@ -55,6 +55,8 @@ public final class NaturalRoll {
                 || cause.getEntity() != player
                 || !clean(pos.getInfluences()) || !clean(cause.getSpawner().getInfluences())) return Double.NaN;
         var block = pos.getPosition();
+        if (trial.bands() && !com.pedrodalben.bigbangessentials.fabric.regions.Regions
+                .openWingTarget(player,block.above())) return Double.NaN;
         return player.distanceToSqr(block.getX()+0.5, block.getY()+1.0, block.getZ()+0.5);
     }
 
@@ -68,12 +70,12 @@ public final class NaturalRoll {
     public static SelectingSpawnInformation weights(SelectingSpawnInformation info,
             Map<SpawnDetail,SelectingSpawnInformation> details) {
         var roll = ACTIVE.get();
-        if (roll == null || roll.jade != null || roll.chosen != null) return info;
+        if (roll == null || !roll.trial.jadeReady() || roll.jade != null || roll.chosen != null) return info;
         if (details.entrySet().stream().noneMatch(e -> e.getValue() == info
                 && e.getKey().getClass() == PokemonSpawnDetail.class)) return info;
         var original = info.getSpawnablePositionWeights();
         var adjusted = LocalWeights.adjust(original, roll::distance,
-                (d,p) -> roll.trial.local(LOCAL_SPAWN, roll.cause.getEntityUUID(), d, p));
+                (d,p) -> roll.trial.local(LOCAL_SPAWN, roll.cause.getEntityUUID(), d, p), roll.trial.bands());
         if (original == adjusted) return info;
         var copy = new SelectingSpawnInformation();
         copy.getSpawnablePositionWeights().putAll(adjusted);
@@ -82,7 +84,9 @@ public final class NaturalRoll {
 
     public static void chosen(SpawnablePosition position) {
         var roll = ACTIVE.get();
-        if (roll != null && roll.distance(position) <= 100) roll.chosen = position;
+        if (roll == null) return;
+        double d = roll.distance(position);
+        if (roll.trial.bands() ? d>=256 && d<=1024 : d<=100) roll.chosen = position;
     }
 
     public static void bind(SpawnAction<?> action) {

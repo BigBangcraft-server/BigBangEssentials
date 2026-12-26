@@ -146,6 +146,41 @@ public final class Regions implements RegionModule {
     }
 
     // Reserve a full chunk around the tester so the mining target cannot cross a claim.
+    /** Check distant candidate chunks without loading them. Player gates run again at authorization. */
+    public static boolean openWingTarget(ServerPlayer player, net.minecraft.core.BlockPos block) {
+        try {
+            var world = player.serverLevel();
+            var pos = new ChunkPos(block);
+            if (!world.hasChunkAt(block) || !world.getWorldBorder().isWithinBounds(block)
+                    || active.at(world.dimension().location(),pos.toLong()) != null
+                    || (ftb && Claims.claimed(player,pos.x,pos.z))) return false;
+            if (!FabricLoader.getInstance().isModLoaded("bigbangsafari")) return true;
+            return SafariArea.open(world,net.minecraft.world.phys.Vec3.atBottomCenterOf(block));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static final class SafariArea {
+        static final java.lang.reflect.Field ACTIVE;
+        static final java.lang.reflect.Method INSIDE;
+        static {
+            try {
+                var api = Class.forName("com.bigbangcraft.safari.BigBangSafari");
+                ACTIVE = api.getDeclaredField("active");
+                INSIDE = api.getDeclaredMethod("protectedArea",net.minecraft.world.level.Level.class,
+                        net.minecraft.world.phys.Vec3.class);
+                ACTIVE.setAccessible(true);
+                INSIDE.setAccessible(true);
+            } catch (ReflectiveOperationException e) { throw new ExceptionInInitializerError(e); }
+        }
+        static boolean open(net.minecraft.server.level.ServerLevel world, net.minecraft.world.phys.Vec3 point)
+                throws ReflectiveOperationException {
+            Object service = ACTIVE.get(null);
+            return service != null && Boolean.FALSE.equals(INSIDE.invoke(service,world,point));
+        }
+    }
+
     public static boolean openForWingLab(ServerPlayer player) {
         if (!MODULES.isRunning("regions") || dirty || FabricLoader.getInstance().isModLoaded("bigbangregions")
                 || (!ftb && (FabricLoader.getInstance().isModLoaded("ftbchunks")
