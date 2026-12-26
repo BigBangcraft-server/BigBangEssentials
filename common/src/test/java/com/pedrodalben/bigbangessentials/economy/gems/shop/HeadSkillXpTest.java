@@ -17,6 +17,38 @@ class HeadSkillXpTest {
         assertTrue(HeadSkillXp.acceptsReceipt("mochila_raio", 25));
     }
 
+    @Test void practiceIsSeparateFromNormalRates() {
+        String prefix = "bigbangessentials.gems.headXp.";
+        String flag = "bigbangskills.headPractice.enabled";
+        var saved = new HashMap<String,String>();
+        for (String key : List.of(flag, prefix + "preview23", prefix + "enabled", prefix + "head_comet", prefix + "head_gala"))
+            saved.put(key, System.getProperty(key));
+        try {
+            UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+            HeadSkillXp.bind(id -> a.equals(id) ? "head_comet" : "head_gala");
+            System.setProperty(prefix + "preview23", "true");
+            System.setProperty(prefix + "enabled", "true");
+            System.setProperty(prefix + "head_comet", "8");
+            System.setProperty(prefix + "head_gala", "10");
+            System.clearProperty(flag);
+            assertEquals(0, HeadSkillXp.practicePercent(a, "smelting"));
+            System.setProperty(flag, "true");
+            assertEquals(8, HeadSkillXp.practicePercent(a, "smelting"));
+            assertEquals(10, HeadSkillXp.practicePercent(b, "salvage"));
+            assertEquals(0, HeadSkillXp.practicePercent(b, "smelting"));
+            assertEquals(0, HeadSkillXp.practicePercent(a, "salvage"));
+            assertEquals(0, HeadSkillXp.practicePercent(a, "mining"));
+            assertEquals(0, HeadSkillXp.percent(a, "smelting"));
+            assertEquals(0, HeadSkillXp.percent(b, "salvage"));
+        } finally {
+            HeadSkillXp.bind(id -> null);
+            saved.forEach((k, v) -> {
+                if (v == null) System.clearProperty(k);
+                else System.setProperty(k, v);
+            });
+        }
+    }
+
     @Test void verifiedSlotOnly() {
         String prefix = "bigbangessentials.gems.headXp.";
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();

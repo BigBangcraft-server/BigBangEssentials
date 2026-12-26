@@ -181,7 +181,7 @@ public final class GemShopMenu extends ChestMenu {
                     if (PermissionAPI.hasPermission(uuid, HISTORY)) view.history(player, historyPage);
                 } else if (category == null) view.home(player);
                 else if ("safari".equals(category)) view.safari(player);
-                else view.category(player, category);
+                else view.category(player, category, quote == null ? null : quote.id());
             });
         });
         return 1;
@@ -297,11 +297,26 @@ public final class GemShopMenu extends ChestMenu {
         }
 
         void category(ServerPlayer player, String id) {
+            category(player, id, null);
+        }
+
+        void category(ServerPlayer player, String id, String anchor) {
             var group = catalog.categories().stream().filter(c -> id.equals(c.id())).findFirst();
             if (group.isEmpty()) { categories(player); return; }
-            var groupProducts = catalog.products().stream().filter(p -> id.equals(p.category())).toList();
+            var pages = catalog.pages(id);
+            int page = GemCatalog.pageOf(pages, anchor);
+            var groupProducts = pages.get(page);
             if (groupProducts.stream().allMatch(p -> GemsApi.isWing(p.id())) && !requireWings(player)) return;
-            screen(player,"products", group.get().name(), menu -> {
+            String suffix = pages.size() == 1 ? "" : " • " + (page + 1) + "/" + pages.size();
+            screen(player,"products", group.get().name() + suffix, menu -> {
+                if (pages.size() > 1) {
+                    menu.put(40, Items.SPYGLASS, "Buscar por nome • A–Z", AQUA,
+                        () -> index(player, group.get(), pages, page), "Veja os nomes de cada página");
+                    if (page > 0) menu.put(48, Items.ARROW, "Anterior • " + page, YELLOW,
+                        () -> category(player, id, pages.get(page - 1).getFirst().id()));
+                    if (page + 1 < pages.size()) menu.put(50, Items.ARROW, "Próxima • " + (page + 2), YELLOW,
+                        () -> category(player, id, pages.get(page + 1).getFirst().id()));
+                }
                 int i = 0;
                 for (var p : groupProducts) {
                     boolean mine = owned.contains(p.id());
@@ -333,6 +348,24 @@ public final class GemShopMenu extends ChestMenu {
             });
         }
 
+        private void index(ServerPlayer player, GemCatalog.Category group,
+                           List<List<GemCatalog.Product>> pages, int origin) {
+            screen(player, "products", group.name() + " • A–Z", menu -> {
+                menu.put(45, Items.ARROW, "Voltar", YELLOW,
+                    () -> category(player, group.id(), pages.get(origin).getFirst().id()));
+                int i = 0;
+                for (int n = 0; n < pages.size(); n++) {
+                    var items = pages.get(n);
+                    for (int start = 0; start < items.size(); start += 3) {
+                        var names = items.subList(start, Math.min(start + 3, items.size()));
+                        menu.put(slot(i++), Items.BOOK, "Abrir página " + (n + 1), AQUA,
+                            () -> category(player, group.id(), names.getFirst().id()),
+                            names.stream().map(GemCatalog.Product::name).toArray(String[]::new));
+                    }
+                }
+            });
+        }
+
         void confirm(ServerPlayer player, GemCatalog.Product p) {
             if (Wardrobe.reserved(p.category(), p.id()) && !canShopWardrobe(player)) return;
             if (GemsApi.isWing(p.id()) && !requireWings(player)) return;
@@ -341,7 +374,9 @@ public final class GemShopMenu extends ChestMenu {
                 menu.put(22, GemsApi.isWing(p.id()) ? Items.CLAY_BALL : item(p.icon()), p.name(), AQUA, null, WingBenefits.storefront(p.id(), p.description()), requirement,
                     "Custo • " + p.price() + " gemas");
                 menu.wingModel(22,p);
-                menu.put(30, Items.RED_CONCRETE, "Cancelar", RED, () -> category(player, p.category()));
+                Runnable back = () -> category(player, p.category(), p.id());
+                menu.put(45, Items.ARROW, "Voltar", YELLOW, back);
+                menu.put(30, Items.RED_CONCRETE, "Cancelar", RED, back);
                 long remaining = balance.availableBalance() - p.price();
                 if (remaining >= 0)
                     menu.put(32, Items.LIME_CONCRETE, "Confirmar por " + p.price() + " gemas", GREEN,
