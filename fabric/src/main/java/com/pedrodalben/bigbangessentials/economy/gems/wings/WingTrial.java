@@ -265,6 +265,20 @@ public final class WingTrial {
         try {
             String wing = effects.selected(player);
             if (cobble && !wing.isEmpty() && !wing.equals("wing_15")) WingCobble.cancelVictory(player);
+            // Vitrine.2 vetoes wet players until vanilla enters its swimming pose.
+            // Preserve only the elapsed warm-up for a short water entry. No grant
+            // while vetoed. A changed wing, teleport or sustained veto still resets.
+            if (wing.isEmpty() && previous.equals("wing_07") && readyTick >= 0
+                    && tick() - readyTick <= 40 && player.isInWater() && !player.isSwimming()
+                    && !CombatTracker.isInCombat(player)) {
+                ++request;
+                pending = false;
+                rights = Set.of();
+                validUntil = refreshAt = 0;
+                clear(player);
+                actions.reset();
+                return;
+            }
             if (!wing.equals(previous)) {
                 revision++;
                 request++;
