@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Fabric wing trial. Added owner-scoped natural position selection and shiny rolls within ten blocks. Active incense and unknown influences veto the bonus. No extra spawns or global rate changes. Disabled by default.
+
 - Fabric trial only. Added server handling for rod wait time, swimming, plain rockets, Cobbreeding egg timers, mature crops, accidental falls, failed basic balls, wild catch rate and solo wild victory XP. The tester must be excluded when BigBangLeaderboards is installed. No live perk sales or activation.
 
 - Fabric lab only. Added an opt-in single-player trial for sprint exhaustion, natural healing, pickaxe mining and walking. Requires a verified receipt, a safe area, PvP off and sales closed. Disabled by default. No perks advertised or granted by the storefront.

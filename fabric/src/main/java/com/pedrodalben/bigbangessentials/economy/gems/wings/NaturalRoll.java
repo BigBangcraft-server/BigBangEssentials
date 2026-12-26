@@ -57,7 +57,7 @@ public final class NaturalRoll {
 
     private boolean clean(List<?> influences) {
         for (Object influence : influences)
-            if (influence != cause && !influence.getClass().getName().equals(
+            if (influence != cause && !WingIncense.idle(influence,player.getUUID()) && !influence.getClass().getName().equals(
                     "com.cobblemon.mod.common.api.spawning.influence.PlayerLevelRangeInfluence")) return false;
         return true;
     }

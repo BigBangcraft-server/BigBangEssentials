@@ -163,7 +163,7 @@ public final class WingTrial {
                 .whenComplete((result, failure) -> player.server.execute(() -> {
                     if (live.get(player) != this || expiry != refreshAt || tick() >= expiry) return;
                     rights = failure == null && result != null ? Set.copyOf(result) : Set.of();
-                    validUntil = expiry;
+                    validUntil = expiry + 60; // Keep existing proof only through the next bounded refresh.
                     if (!rights.contains(previous)) clear(player);
                 }));
     }

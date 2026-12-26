@@ -11,6 +11,7 @@ class CheckWingLinks {
     static final Set<String> references = new TreeSet<>();
 
     static boolean found(String type, String key) {
+        if (type.equals("java/lang/Object") && key.equals(".getClass()Ljava/lang/Class;")) return true;
         if (members.contains(type+key)) return true;
         for (String parent : supers.getOrDefault(type,List.of())) if (found(parent,key)) return true;
         return false;
