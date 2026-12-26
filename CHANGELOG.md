@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Added isolated Fabric game checks for thirteen personal wing effects, receipt-backed reconnects, activity restrictions and leaderboard exclusions. No change to activation or prices.
+
 - Isolate staging receipt and notification queues, check buyer revocations per request and verify the MySQL server certificate. Add a sandbox-only signed redelivery test and offline route checks. No change to the standard mod or VIP.
 
 - Add an opt-in Fabric trial for Jade position weights at 16–32 blocks and Eclipse shiny odds at 16–64 blocks. Keep the ten-block default and sales unchanged. See tools/wing-perks/BANDS-FABRIC.md.
