@@ -2,6 +2,7 @@ package com.pedrodalben.bigbangessentials.economy.gems.manager;
 
 import com.pedrodalben.bigbangessentials.economy.gems.api.*;
 import com.pedrodalben.bigbangessentials.economy.gems.shop.GemShop;
+import com.pedrodalben.bigbangessentials.economy.gems.shop.HeadSkillXp;
 import com.pedrodalben.bigbangessentials.economy.gems.config.GemConfig;
 import com.pedrodalben.bigbangessentials.economy.gems.domain.*;
 import com.pedrodalben.bigbangessentials.economy.gems.event.*;
@@ -1187,7 +1188,10 @@ public class GemsManager {
             Set<String> result = new HashSet<>();
             currentState.idempotencyRecords.forEach((key, op) -> {
                 if (key.startsWith(prefix) && player.equals(op.playerUuid) && "DEBIT".equals(op.operationType)
-                    && "SUCCESS".equals(op.resultStatus) && op.amount > 0) result.add(key.substring(prefix.length()));
+                    && "SUCCESS".equals(op.resultStatus) && op.amount > 0) {
+                    String product = key.substring(prefix.length());
+                    if (HeadSkillXp.acceptsReceipt(product, op.amount)) result.add(product);
+                }
             });
             return Set.copyOf(result);
         } finally {

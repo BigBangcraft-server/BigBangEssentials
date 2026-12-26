@@ -19,7 +19,8 @@ client = client.replace(marker, '''                if (player instanceof net.min
                         state += " storage90 cursor="+container.method_34255().method_7947();
                         for (int k=0;k<90;k++) {
                             var stack=container.method_7611(k).method_7677();
-                            if (!stack.method_7960()) state+=" s"+k+"="+stack.method_7947()+",";
+                            if (!stack.method_7960()) state+=" s"+k+"="+stack.method_7947()+", i"+k+"="+
+                                net.minecraft.class_7923.field_41178.method_10221(stack.method_7909())+",";
                         }
                     }
                 }
@@ -32,7 +33,20 @@ runner=runner.replace("'-Dbigbangessentials.gems.wardrobe=true'", """'-Dbigbange
 start=runner.index('        def test():')
 end=runner.index('        test()\n', start)
 body=(pathlib.Path(__file__).parent/'pair.py').read_text()
-runner=runner[:start]+textwrap.indent(body,'        ')+runner[end:]
+restart = '''        def restart_fixture():
+            nonlocal server
+            if (socket.if_nameindex()!=[(1,'lo')] or not root.name.startswith('wingtest-')
+                    or server not in processes or server.poll() is not None
+                    or Path(f'/proc/{server.pid}/cwd').resolve()!=root.resolve()
+                    or 'net.fabricmc.loader.impl.launch.knot.KnotServer' not in server.args):
+                raise RuntimeError("Expected the disposable loopback child only")
+            server.kill()
+            server.wait(timeout=20)
+            offset=runtime.nlines(serverlog)
+            server=launch()
+            runtime.wait(serverlog,'For help, type "help"',offset,150,server)
+'''
+runner=runner[:start]+restart+textwrap.indent(body,'        ')+runner[end:]
 compile(runner,'run.py','exec')
 (target/'run.py').write_text(runner)
 print('Prepared only. Requires exclusive lab lock and a disposable loopback namespace.')

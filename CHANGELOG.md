@@ -5,6 +5,7 @@ All notable changes to the BigBangEssentials project will be documented in this 
 ## Unreleased
 
 - Add per-ID multiplayer wing benefits with individual receipt checks, approved spawn bands and combat vetoes. Ranked fishing and payments remain unchanged.
+- Stage 23 permanent head models with an optional server-side skill bonus. Both receipt backends require exactly 15 gems for a known head ID. Expanded preview, sales and bonuses remain off. Salvage and Smelting have no independent XP balance and stay excluded.
 
 - Fabric staging only. Disabled backpack storage ties each paid 25-gem wardrobe bag to 54 player-bound slots. Includes stable /mochila numbering, activity checks and single-file inventory transfers. See [storage checks](docs/mochila-storage.md).
 

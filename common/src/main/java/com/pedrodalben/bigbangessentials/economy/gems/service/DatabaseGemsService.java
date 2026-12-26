@@ -7,6 +7,7 @@ import com.pedrodalben.bigbangessentials.database.DatabaseType;
 import com.pedrodalben.bigbangessentials.database.execution.DatabaseExecutor;
 import com.pedrodalben.bigbangessentials.economy.gems.api.*;
 import com.pedrodalben.bigbangessentials.economy.gems.shop.GemShop;
+import com.pedrodalben.bigbangessentials.economy.gems.shop.HeadSkillXp;
 import com.pedrodalben.bigbangessentials.economy.gems.config.GemConfig;
 import com.pedrodalben.bigbangessentials.economy.gems.domain.*;
 import com.pedrodalben.bigbangessentials.economy.gems.event.*;
@@ -194,11 +195,16 @@ public final class DatabaseGemsService implements GemsService {
     public Set<String> entitlements(UUID player) {
         String prefix = GemShop.prefix(player);
         var keys = database.getExecutor().queryList("gems.entitlements",
-            "SELECT idempotency_key FROM bbe_gem_operations WHERE player_uuid=? AND operation_type='DEBIT' "
+            "SELECT idempotency_key,amount FROM bbe_gem_operations WHERE player_uuid=? AND operation_type='DEBIT' "
             + "AND amount>0 AND status='COMPLETED' AND idempotency_key LIKE ?",
-            s -> { s.setString(1, player.toString()); s.setString(2, prefix + "%"); }, r -> r.getString(1)).join();
+            s -> { s.setString(1, player.toString()); s.setString(2, prefix + "%"); },
+            r -> Map.entry(r.getString(1), r.getLong(2))).join();
         Set<String> result = new HashSet<>();
-        for (String key : keys) if (key.startsWith(prefix)) result.add(key.substring(prefix.length()));
+        for (var row : keys) {
+            if (!row.getKey().startsWith(prefix)) continue;
+            String product = row.getKey().substring(prefix.length());
+            if (HeadSkillXp.acceptsReceipt(product, row.getValue())) result.add(product);
+        }
         return Set.copyOf(result);
     }
 
