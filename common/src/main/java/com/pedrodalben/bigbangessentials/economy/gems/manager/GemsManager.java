@@ -1138,6 +1138,27 @@ public class GemsManager {
             && (db.getConfig() == null || !db.getConfig().isEnabled() || db.isReady());
     }
 
+    /** Storage only. Preserve the purchase order and require the approved paid amount. */
+    public List<String> paidBackpacks(UUID player) {
+        if (!shopAvailable()) throw new IllegalStateException("Gem storage unavailable");
+        var database = databaseBackend();
+        if (database != null) return database.paidBackpacks(player);
+        String prefix = GemShop.prefix(player);
+        stateLock.readLock().lock();
+        try {
+            if (dataIntegrityError || currentState == null) throw new IllegalStateException("Gem state unavailable");
+            var paid = new TreeMap<String,Long>();
+            for (String id : com.pedrodalben.bigbangessentials.economy.gems.shop.Wardrobe.Category.BAG.products) {
+                var op = currentState.idempotencyRecords.get(prefix + id);
+                if (op != null && player.equals(op.playerUuid) && "DEBIT".equals(op.operationType)
+                        && "SUCCESS".equals(op.resultStatus) && op.amount == 25L) paid.put(id, op.createdAt);
+            }
+            return paid.entrySet().stream().sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
+        } finally {
+            stateLock.readLock().unlock();
+        }
+    }
+
     public boolean safariPaid(UUID player, String kind, UUID receipt, long price) {
         if (!shopAvailable()) throw new IllegalStateException("Gem storage unavailable");
         String key = GemShop.safariKey(player,kind,receipt);

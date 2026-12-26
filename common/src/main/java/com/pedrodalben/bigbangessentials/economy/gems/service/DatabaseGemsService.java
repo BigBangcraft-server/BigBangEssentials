@@ -172,6 +172,18 @@ public final class DatabaseGemsService implements GemsService {
         return database.getExecutor().queryList("gems.reservations.active", "SELECT reservation_id,player_uuid,amount,status,source,purpose,idempotency_key,external_reference,metadata_json,created_at,expires_at,captured_at,released_at FROM bbe_gem_reservations WHERE player_uuid=? AND status='ACTIVE' AND expires_at>? ORDER BY created_at", s -> { s.setString(1, playerUuid.toString()); s.setLong(2, System.currentTimeMillis()); }, this::mapReservation).join();
     }
 
+    /** One ordered read, including when multiple backpacks were bought before first access. */
+    public List<String> paidBackpacks(UUID player) {
+        String prefix = GemShop.prefix(player);
+        var keys = database.getExecutor().queryList("gems.backpacks",
+            "SELECT idempotency_key FROM bbe_gem_operations WHERE player_uuid=? AND operation_type='DEBIT' "
+            + "AND status='COMPLETED' AND amount=25 AND idempotency_key LIKE ? ORDER BY created_at,idempotency_key",
+            s -> { s.setString(1, player.toString()); s.setString(2, prefix + "%"); }, r -> r.getString(1)).join();
+        return keys.stream().filter(k -> k.startsWith(prefix)).map(k -> k.substring(prefix.length()))
+            .filter(com.pedrodalben.bigbangessentials.economy.gems.shop.Wardrobe.Category.BAG.products::contains)
+            .distinct().toList();
+    }
+
     public boolean safariPaid(UUID player, String key, long price) {
         return query("SELECT status FROM bbe_gem_operations WHERE player_uuid=? AND idempotency_key=? "
                 + "AND operation_type='DEBIT' AND source='gemshop' AND amount=?",
