@@ -4,7 +4,19 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.parallel.Isolated
 class HeadSkillXpTest {
+    @Test void requireExactPaidHeadReceiptWithoutChangingOtherSlots() {
+        for (String id : HeadSkillXp.SKILLS.keySet()) {
+            assertTrue(HeadSkillXp.acceptsReceipt(id, 15));
+            for (long amount : new long[]{0, 1, 14, 16})
+                assertFalse(HeadSkillXp.acceptsReceipt(id, amount));
+        }
+        assertFalse(HeadSkillXp.acceptsReceipt("head_unknown", 15));
+        assertTrue(HeadSkillXp.acceptsReceipt("wing_01", 50));
+        assertTrue(HeadSkillXp.acceptsReceipt("mochila_raio", 25));
+    }
+
     @Test void verifiedSlotOnly() {
         String prefix = "bigbangessentials.gems.headXp.";
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();

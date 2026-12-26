@@ -38,6 +38,12 @@ public final class HeadSkillXp {
     private static final String CONFIG = "bigbangessentials.gems.headXp.";
     private static volatile Function<UUID, String> verified = id -> null;
 
+    /** Both receipt backends use the exact permanent price for this namespace only. */
+    public static boolean acceptsReceipt(String product, long paid) {
+        return product != null && paid > 0 && (!product.startsWith("head_")
+                || paid == PRICE_GEMS && SKILLS.containsKey(product));
+    }
+
     // Keep legacy catalog size until both ends of private_v2 are installed.
     static Set<String> catalog(Set<String> legacy) {
         return Boolean.getBoolean(CONFIG + "preview23") ? SKILLS.keySet() : legacy;
