@@ -4,7 +4,7 @@ Bases Vitrine 1630, Essentials 9e4933bd e Addons 957a721. Minecraft 1.21.1 Fabri
 
 ## Ensaio Fabric isolado
 
-Apenas 01, 05, 06 e 14 têm conectores neste candidato. Os outros onze continuam exclusivamente na simulação. Sem a propriedade JVM `-Dbigbangessentials.wings.trialPlayer=<UUID-do-testador>` nenhum jogador recebe bônus. Para testar usar mundo descartável, PvP desligado, somente o testador conectado, vitrine e vendas fechadas, Addons Vitrine.2, bigWingFlight ligado e recibos de laboratório. Não usar conta real. A propriedade não efetua compra nem cria recibo. Não ligar em produção.
+Os 13 conectores pessoais usam eventos Fabric, Minecraft e Cobblemon. As asas 02 e 04 dependem da integração separada de isolamento natural. Sem a propriedade JVM `-Dbigbangessentials.wings.trialPlayer=<UUID-do-testador>` nenhum jogador recebe bônus. Para testar usar mundo descartável, PvP desligado, somente o testador conectado, vitrine e vendas fechadas, Addons Vitrine.2, bigWingFlight ligado e recibos de laboratório. Não usar conta real. A propriedade não efetua compra nem cria recibo. Com BigBangLeaderboards o UUID precisa constar em excluded na configuração previamente carregada no laboratório. Não ligar em produção.
 
 A consulta do Addons exige asa equipada, sessão atual, canal e regras de voo, sem necessidade de planar. O ensaio exige também 60 s iniciais após login ou respawn, no mínimo 30 s após troca, dano ou veto de voo, ausência de poções e de atributos concorrentes e ausência de proteção no chunk e nos oito vizinhos. O carregamento de BigBangRegions bloqueia o ensaio inteiro por precaução. Os direitos são lidos ao selecionar e a cada 200 ticks, expiram sem resposta e são descartados ao desconectar. Uma revogação pode levar até 200 ticks para ser observada. O intervalo da cura é compartilhado entre trocas. Reconectar reaplica a espera máxima de 60 s.
 
@@ -22,15 +22,15 @@ O ID é wing_ seguido dos dois dígitos. As pausas propostas são mínimas, por 
 | 04 Mariposa do Eclipse | Probabilidade natural de shiny ×1,10, raio 10 | 30 s | Alto. Bloqueado até comprovar causa privada antes do sorteio de shiny. |
 | 05 Fada do Orvalho | Cura natural elegível ×1,10, até 1 HP extra por aplicação | 60 s | Médio. Adaptador FoodData, somente cura já permitida, mínimo 18 de comida e 30 s seguros. |
 | 06 Ametista Imperial | Velocidade de quebra com picareta ×1,05 | 0 | Médio. Atributo transitório, apenas mineração manual autorizada. Validar também a posição do bloco. |
-| 07 Maré de Coral | Velocidade de natação ×1,10 | 0 | Alto. Água segue vedada ao voo. WATER_MOVEMENT_EFFICIENCY não mede velocidade linear. Validar predição no cliente antes de liberar. |
+| 07 Maré de Coral | Velocidade de natação ×1,10 | 0 | Alto. Água segue vedada ao voo. WATER_MOVEMENT_EFFICIENCY não mede velocidade linear. O servidor calcula a eficiência sincronizada que equivale a +10% em regime estável no sprint aquático vanilla sem encantamentos. Validar movimento no cliente antes de liberar. |
 | 08 Fênix de Brasa | 5% de poupar 1 foguete simples consumido ao planar | 60 s | Alto. Excluir cargas explosivas, bestas, consumo grátis e cancelamentos. |
-| 09 Geada Boreal | Progresso a pé do ovo em incubação ×1,10 | 0 | Alto. HatchEggEvent.Pre expõe ovo e jogador no fim, falta evento de progresso. Excluir ovos de terceiros, veículos e AFK. |
+| 09 Geada Boreal | Progresso a pé do ovo em incubação ×1,10 | 0 | Alto. Cobbreeding 2.4.1. Na caminhada, aplicar 2 ticks extras somente quando o temporizador do mesmo ovo caiu 20. Ignorar reduções de 40 por habilidade. Excluir ovos de terceiros, veículos e AFK. |
 | 10 Flor de Lótus | 5% de 1 produto extra em colheita madura manual | 30 s | Alto. Uma unidade comum diretamente ao dono, sem sementes, automação, sorte ou drops públicos. |
 | 11 Serafim Dourado | Dano acidental de queda ×0,90, redução máxima 2 HP | 30 s | Médio. Adaptador de valor, excluir impulsos e dano provocado. |
-| 12 Morcego Rubro | 5% de devolver 1 Poké Bola comum perdida em falha | 60 s | Alto. PokeBallCaptureCalculatedEvent informa lançador e resultado calculado. Exigir consumo final sem devolução prévia. |
+| 12 Morcego Rubro | 5% de devolver 1 Poké Bola comum perdida em falha | 60 s | Alto. O uso deve consumir uma bola e gerar o projétil do jogador. Exigir retorno falso da captura e BROKEN_FREE. Sem devolução por erro de mira. |
 | 13 Engrenagem a Vapor | Taxa de captura normal ×1,05 | 30 s | Alto. PokemonCatchRateEvent disponibiliza lançador, alvo e catchRate. Não é probabilidade final. Só tentativa individual exclusiva fora de batalha. |
 | 14 Raio Cobalto | Caminhada no chão ×1,05 | 0 | Médio. Atributo transitório, sem corrida, veículo ou voo. |
-| 15 Lua Crescente | XP de Pokémon próprio após vitória selvagem solo ×1,05 | 30 s | Alto. ExperienceGainedEvent.Pre expõe origem e quantidade. Se ocorrer durante batalha, exigir confirmação pós-encerramento sem duplicar XP. Sem doces, treino, partilha ou PvP. |
+| 15 Lua Crescente | XP de Pokémon próprio após vitória selvagem solo ×1,05 | 30 s | Alto. ExperienceGainedEvent.Post registra XP confirmado por participante. Após vitória e saída da batalha, esperar a asa voltar a ficar apta antes do crédito. Arredondar para baixo e descartar ao desconectar ou trocar. Sem doces, treino, partilha ou PvP. |
 
 1,05× transforma 1% em 1,05%, enquanto 1,10× resulta em 1,10%. Um shiny hipotético de 1/4096 passa para cerca de 1/3724 nas tentativas elegíveis. Para spawn, só aplicar se houver probabilidade local real antes do sorteio. Nunca alterar agendamento global, distância mínima, pesos de todas as espécies, lotação ou taxa global. Sem candidatos válidos em dez blocos não há bônus. Uma chance já certa não gera outro Pokémon.
 
