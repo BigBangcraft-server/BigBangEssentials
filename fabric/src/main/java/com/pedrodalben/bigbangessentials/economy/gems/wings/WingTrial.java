@@ -168,9 +168,11 @@ public final class WingTrial {
                 }));
     }
 
-    private Session session() {
+    private Session session() { return session(false); }
+
+    private Session session(boolean isolatedEncounter) {
         try {
-            if (player.server.isPvpAllowed() || player.server.getPlayerCount() != 1 || GemsApi.salesEnabled()
+            if (player.server.isPvpAllowed() || (!isolatedEncounter && player.server.getPlayerCount() != 1) || GemsApi.salesEnabled()
                     || CombatTracker.isInCombat(player) || !player.getActiveEffects().isEmpty()
                     || player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) > 8
                     || !Regions.openForWingLab(player)) return null;
@@ -187,6 +189,32 @@ public final class WingTrial {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return null;
         }
+    }
+
+    static WingTrial natural(ServerPlayer player) {
+        if (!player.server.isSameThread()) return null;
+        WingTrial t = live.get(player);
+        return t != null && ("wing_02".equals(t.previous) || "wing_04".equals(t.previous)) ? t : null;
+    }
+
+    static boolean validEncounter(ServerPlayer player, net.minecraft.world.entity.Entity entity) {
+        var trial = natural(player);
+        return trial != null && NaturalIsolation.matches(entity, player, trial.previous)
+                && trial.session(true) != null;
+    }
+
+    double local(Effect effect, UUID source, double distance, double base) {
+        if (natural(player) != this || !NaturalIsolation.alone(player)) return base;
+        Session s = session(true);
+        if (s == null) return base;
+        long sequence = cursor.sequence() + 1;
+        // PlayerSpawner.tick scope, matching cause, native post-cap selector and 3x3 claim check.
+        Attempt attempt = new Attempt(source, s.revision(), sequence, true, true, true, true,
+                true, true, 1, distance, base);
+        var decision = policy.simulate(s, effect, cursor, tick()/20, sequence, attempt);
+        if (decision.isEmpty()) return base;
+        cursor = decision.get().next();
+        return decision.get().probability().orElseThrow();
     }
 
     void update() {

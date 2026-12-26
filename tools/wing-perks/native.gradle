@@ -1,0 +1,8 @@
+// Opt-in test classpath. Only the targeted tests need the mapped Cobblemon binary.
+gradle.projectsEvaluated {
+    def fabric = gradle.rootProject.project(':fabric')
+    fabric.tasks.named('test').configure {
+        classpath += fabric.sourceSets.main.compileClasspath
+        systemProperty 'wing.cobblemon', 'true'
+    }
+}
