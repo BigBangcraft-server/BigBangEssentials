@@ -13,6 +13,12 @@ final class LocalWeights {
 
     static <T> Map<T,Float> adjust(Map<T,Float> original, ToDoubleFunction<T> distance,
                                    DoubleBinaryOperator authorize, boolean bands) {
+        return adjust(original,distance,authorize,bands ? 32 : 10);
+    }
+
+    static <T> Map<T,Float> adjust(Map<T,Float> original, ToDoubleFunction<T> distance,
+                                   DoubleBinaryOperator authorize, int maximum) {
+        boolean bands = maximum > 10;
         double near = 0, far = 0, edge = 0, fixed = 0;
         Set<T> protectedPositions = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<T> eligible = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -23,7 +29,7 @@ final class LocalWeights {
             if (bands && d < 256) {
                 fixed += weight;
                 protectedPositions.add(e.getKey());
-            } else if (d <= (bands ? 1024 : 100)) {
+            } else if (d <= maximum * maximum) {
                 eligible.add(e.getKey());
                 near += weight;
                 edge = Math.max(edge, d);

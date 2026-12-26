@@ -40,7 +40,8 @@ public final class WingActions {
     }
 
     public static int fishing(FishingHook hook, int ticks) {
-        if (ticks <= 0 || hook.getType() != net.minecraft.world.entity.EntityType.FISHING_BOBBER
+        // PortHook also uses the vanilla wire type but belongs to ranked fishing.
+        if (ticks <= 0 || hook.getClass() != FishingHook.class || hook.getType() != net.minecraft.world.entity.EntityType.FISHING_BOBBER
                 || !(hook.getPlayerOwner() instanceof ServerPlayer p) || p.fishing != hook
                 || p.distanceToSqr(hook) > 256 || p.level() != hook.level()) return ticks;
         return (int)Math.ceil(WingTrial.scalar(p, FISH_WAIT_SAVING, ticks));

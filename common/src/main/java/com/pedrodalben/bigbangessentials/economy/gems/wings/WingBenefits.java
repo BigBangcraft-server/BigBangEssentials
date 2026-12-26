@@ -2,7 +2,7 @@ package com.pedrodalben.bigbangessentials.economy.gems.wings;
 
 import java.util.*;
 
-/** Pure lab policy. No mod entrypoint, packet, world access or financial write. */
+/** Server policy. No mod entrypoint, packet, world access or financial write. */
 public final class WingBenefits {
     enum Effect {
         HUNGER_SAVING("Economia de exaustão ao correr",10,0),
@@ -87,7 +87,7 @@ public final class WingBenefits {
         }
     }
 
-    // No runtime provider until the server adapters and their activity checks are certified.
+    // Only multiplayer startup may publish supported offers.
     private static volatile Optional<WingBenefits> catalog = Optional.empty();
 
     static void catalog(Optional<WingBenefits> provider) {
@@ -106,17 +106,30 @@ public final class WingBenefits {
 
     private final Map<String, Rule> rules = new HashMap<>();
     private final boolean simulation;
+    private final Set<String> published;
     private final int radius;
     final boolean naturalBands;
+    final int jadeMax, eclipseMax;
+
+    private static int upperBound(Properties config, String key, int cap) {
+        int max = Integer.parseInt(config.getProperty(key,Integer.toString(cap)));
+        if (max < 17 || max > cap) throw new IllegalArgumentException(key);
+        return max;
+    }
 
     boolean inArea(Effect effect, double squared) {
-        int limit = naturalBands ? (effect == Effect.LOCAL_SPAWN ? 32 : 64) : radius;
+        int limit = naturalBands ? (effect == Effect.LOCAL_SPAWN ? jadeMax : eclipseMax) : radius;
         return squared >= (naturalBands ? 256 : 0) && squared <= limit * limit;
     }
 
-    WingBenefits(Properties config) {
+    WingBenefits(Properties config) { this(config, Set.of()); }
+
+    WingBenefits(Properties config, Set<String> published) {
+        this.published = Set.copyOf(published);
         simulation = "true".equals(config.getProperty("simulation"));
         naturalBands = simulation && "jade32-eclipse64".equals(config.getProperty("naturalBands"));
+        jadeMax = upperBound(config, "jadeMax", 32);
+        eclipseMax = upperBound(config, "eclipseMax", 64);
         radius = Integer.parseInt(config.getProperty("radius", "10"));
         if (radius < 1 || radius > 10) throw new IllegalArgumentException("radius");
         var seen = EnumSet.noneOf(Effect.class);
@@ -135,8 +148,17 @@ public final class WingBenefits {
     public Optional<Preview> preview(String id) {
         return Optional.ofNullable(rules.get(id)).map(r -> {
             String summary = r.effect.label + " · " + r.value + "%";
-            if (r.effect.local()) summary += " relativo · raio de " + radius + " blocos";
-            return new Preview(summary, r.seconds, false);
+            if (r.effect.local()) {
+                if (naturalBands) {
+                    boolean jade = r.effect == Effect.LOCAL_SPAWN;
+                    summary = (jade ? "Peso de posição de spawn" : "Chance de shiny natural")
+                            + " +" + r.value + "% relativo · 16–" + (jade ? jadeMax : eclipseMax)
+                            + " blocos • sem vizinhos em 160 blocos";
+                } else summary += " relativo · raio de " + radius + " blocos";
+            }
+            boolean visible = published.contains(id) && (!r.effect.local() || naturalBands);
+            if (visible) summary += " • equipada, fora de combate e competições";
+            return new Preview(summary, r.seconds, visible);
         });
     }
 

@@ -8,7 +8,9 @@ import org.spongepowered.asm.mixin.extensibility.*;
 public final class NaturalPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String target, String name) {
         var loader = FabricLoader.getInstance();
-        if (System.getProperty("bigbangessentials.wings.trialPlayer", "").isBlank()) return false;
+        var ids = Arrays.asList(System.getProperty("bigbangessentials.wings.enabled", "").split(","));
+        if (System.getProperty("bigbangessentials.wings.trialPlayer", "").isBlank()
+                && !ids.contains("wing_02") && !ids.contains("wing_04")) return false;
         var alerts = loader.getModContainer("cobblemon_spawn_alerts");
         if (alerts.isPresent() && !alerts.get().getMetadata().getVersion().getFriendlyString().equals("1.14.0"))
             return false;

@@ -24,6 +24,42 @@ class WingTrialTest {
         net.minecraft.server.Bootstrap.bootStrap();
     }
 
+    @Test void publicOffersRequireAnExplicitPersonalId() throws Exception {
+        var props = new Properties();
+        try (var in = getClass().getResourceAsStream("/wing-lab.properties")) { props.load(in); }
+        var off = new WingBenefits(props);
+        var visible = new WingBenefits(props,Set.of("wing_02","wing_04","wing_14"));
+        for (int i = 1; i <= 15; i++) {
+            var id = String.format(java.util.Locale.ROOT,"wing_%02d",i);
+            assertFalse(off.preview(id).orElseThrow().enabled());
+            assertEquals(i == 14, visible.preview(id).orElseThrow().enabled());
+        }
+    }
+
+    @Test void approvedBandsAndLowerOverrides() throws Exception {
+        var props = new Properties();
+        try (var in = getClass().getResourceAsStream("/wing-lab.properties")) { props.load(in); }
+        props.setProperty("simulation","true");
+        props.setProperty("naturalBands","jade32-eclipse64");
+        var ids = Set.of("wing_02","wing_04");
+        var policy = new WingBenefits(props,ids);
+        assertTrue(policy.preview("wing_02").orElseThrow().summary().contains("16–32"));
+        assertTrue(policy.preview("wing_04").orElseThrow().summary().contains("16–64"));
+        assertTrue(policy.preview("wing_04").orElseThrow().enabled());
+        props.setProperty("jadeMax","24");
+        props.setProperty("eclipseMax","40");
+        var lower = new WingBenefits(props,ids);
+        assertTrue(lower.inArea(WingBenefits.Effect.LOCAL_SPAWN,576));
+        assertFalse(lower.inArea(WingBenefits.Effect.LOCAL_SPAWN,577));
+        assertFalse(lower.inArea(WingBenefits.Effect.LOCAL_SHINY,1601));
+        assertFalse(lower.inArea(WingBenefits.Effect.LOCAL_SHINY,255));
+        var weights = LocalWeights.adjust(Map.of(15,1f,24,2f,25,2f), x -> x*x, (d,b) -> b*1.1,24);
+        assertEquals(2.2f,weights.get(24),1e-5);
+        assertEquals(1f,weights.get(15));
+        props.setProperty("jadeMax","33");
+        assertThrows(IllegalArgumentException.class, () -> new WingBenefits(props,ids));
+    }
+
     @Test void filterOnlyNarrowsLiveSelection() throws Exception {
         var lookup = WingTrialTest.class.getMethod("candidate",ServerPlayer.class);
         String ids = "wing_01,wing_03,wing_05,wing_06,wing_07,wing_08,wing_09,wing_10,wing_11,wing_12,wing_13,wing_14,wing_15";

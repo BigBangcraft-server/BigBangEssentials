@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Add per-ID multiplayer wing benefits with individual receipt checks, approved spawn bands and combat vetoes. Ranked fishing and payments remain unchanged.
+
 - Fabric staging only. Disabled backpack storage ties each paid 25-gem wardrobe bag to 54 player-bound slots. Includes stable /mochila numbering, activity checks and single-file inventory transfers. See [storage checks](docs/mochila-storage.md).
 
 - Keep the swim trial warm during the brief transition from land to active swimming. Suspend the grant until the server confirms the pose, equipment and a new receipt.

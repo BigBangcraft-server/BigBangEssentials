@@ -12,7 +12,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 
 import static com.pedrodalben.bigbangessentials.economy.gems.wings.WingBenefits.*;
 
-/** Server adapter for the explicitly opted-in Fabric trial. */
+/** Server adapter for the explicitly enabled Fabric effects. */
 final class WingServerEffects {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("bigbangessentials", "wing");
     private final Method candidate;
@@ -21,6 +21,11 @@ final class WingServerEffects {
     WingServerEffects() throws ReflectiveOperationException {
         this(Class.forName("com.pedrodalben.bigminecraftaddons.wings.WingServer")
                 .getMethod("benefitCandidateV1", ServerPlayer.class));
+    }
+
+    static WingServerEffects multiplayer(String filter) throws ReflectiveOperationException {
+        return new WingServerEffects(Class.forName("com.pedrodalben.bigminecraftaddons.wings.WingServer")
+                .getMethod("benefitCandidateV1", ServerPlayer.class), filter);
     }
 
     WingServerEffects(Method method) {
@@ -32,7 +37,7 @@ final class WingServerEffects {
         // An omitted filter preserves existing opt-in labs. Empty means no effects.
         allowed = filter == null ? null : filter.isEmpty() ? Set.of() : Set.of(filter.split(",", -1));
         if (allowed != null && allowed.stream().anyMatch(id -> !id.matches("wing_(0[1-9]|1[0-5])")))
-            throw new IllegalArgumentException("Invalid trialWings list");
+            throw new IllegalArgumentException("Invalid wing ID list");
     }
 
     String selected(ServerPlayer player) throws ReflectiveOperationException {

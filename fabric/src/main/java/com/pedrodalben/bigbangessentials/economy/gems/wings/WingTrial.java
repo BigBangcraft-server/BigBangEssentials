@@ -4,7 +4,7 @@ import com.pedrodalben.bigbangessentials.economy.gems.api.GemsApi;
 import com.pedrodalben.bigbangessentials.fabric.regions.Regions;
 import com.pedrodalben.bigbangessentials.teleportation.CombatTracker;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -15,10 +15,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import static com.pedrodalben.bigbangessentials.economy.gems.wings.WingBenefits.*;
 
-/** Server-thread trial. No storefront or entitlement writes. */
+/** Server-thread sessions. Entitlements are read only. The isolated trial is mutually exclusive. */
 public final class WingTrial {
     private static final String KEY = "bigbangessentials.wings.trialPlayer";
     private static final Map<ServerPlayer,WingTrial> live = new IdentityHashMap<>();
+    private static final String ENABLED = "bigbangessentials.wings.enabled";
+    private static ThreadPoolExecutor reads;
+    private final boolean multiplayer;
     private final ServerPlayer player;
     private final WingServerEffects effects;
     private final WingBenefits policy;
@@ -37,7 +40,16 @@ public final class WingTrial {
     static WingTrial current(ServerPlayer p) {
         return p.server.isSameThread() ? live.get(p) : null;
     }
-    boolean readyLastTick(String id) { return previous.equals(id) && tick() - readyTick <= 1; }
+    boolean readyLastTick(String id) {
+        return previous.equals(id) && tick() - readyTick <= 1 && fresh(validUntil,proofStart)
+                && rights.contains(id);
+    }
+    /** Server-thread integration for other equipment. Unknown or disabled sessions grant nothing. */
+    public static boolean hasActiveBenefit(ServerPlayer p) {
+        var trial = current(p);
+        return trial != null && trial.session() != null;
+    }
+
     static boolean eligible(ServerPlayer p, String id) {
         var t = current(p);
         if (t == null || !id.equals(t.previous)) return false;
@@ -64,6 +76,7 @@ public final class WingTrial {
     }
 
     private WingTrial(ServerPlayer player, WingServerEffects effects, WingBenefits policy) {
+        this.multiplayer = reads != null;
         this.player = player;
         this.effects = effects;
         this.policy = policy;
@@ -85,9 +98,16 @@ public final class WingTrial {
 
     public static void register() {
         String id = System.getProperty(KEY, "");
-        if (id.isEmpty() || GemsApi.salesEnabled() || !FabricLoader.getInstance().isModLoaded("bigminecraftaddons")) return;
+        String filter = System.getProperty(ENABLED, "");
+        boolean multi = !filter.isEmpty();
         var loader = FabricLoader.getInstance();
-        if (loader.isModLoaded("bigbangleaderboards")
+        if (!loader.isModLoaded("bigminecraftaddons") || !loader.getEnvironmentType().equals(net.fabricmc.api.EnvType.SERVER)) return;
+        if (multi) {
+            if (!id.isEmpty() || System.getProperty("bigbangessentials.wings.trialWings") != null
+                    || System.getProperty("bigbangessentials.wings.naturalBands") != null
+                    || GemsApi.externalSalesEnabled()) return;
+        } else if (id.isEmpty() || GemsApi.salesEnabled()) return;
+        if (!multi && loader.isModLoaded("bigbangleaderboards")
                 && !excluded(loader.getConfigDir().resolve("bigbangleaderboards.json"),id)) return;
         WingActions.register();
         if (FabricLoader.getInstance().getModContainer("cobblemon")
@@ -96,19 +116,41 @@ public final class WingTrial {
             cobble = true;
         }
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            if (server.isPvpAllowed() || GemsApi.salesEnabled()) return;
+            if (multi ? GemsApi.externalSalesEnabled() : server.isPvpAllowed() || GemsApi.salesEnabled()) return;
             try (var stream = WingTrial.class.getResourceAsStream("/wing-lab.properties")) {
                 var properties = new Properties();
                 properties.load(stream);
                 properties.setProperty("simulation", "true");
-                properties.setProperty("naturalBands",System.getProperty("bigbangessentials.wings.naturalBands",""));
-                var policy = new WingBenefits(properties);
-                var effects = new WingServerEffects();
+                properties.setProperty("naturalBands",multi ? "jade32-eclipse64"
+                        : System.getProperty("bigbangessentials.wings.naturalBands",""));
+                if (multi) {
+                    properties.setProperty("jadeMax",System.getProperty("bigbangessentials.wings.jadeMax","32"));
+                    properties.setProperty("eclipseMax",System.getProperty("bigbangessentials.wings.eclipseMax","64"));
+                }
+                var effects = multi ? WingServerEffects.multiplayer(filter) : new WingServerEffects();
+                var ids = multi ? Set.of(filter.split(",", -1)) : Set.<String>of();
+                if (multi) {
+                    if (loader.getModContainer("cobblemon").filter(c ->
+                            c.getMetadata().getVersion().getFriendlyString().equals("1.8.4+1.21.1")).isEmpty()
+                            || loader.isModLoaded("bigbangregions")) return;
+                    if (ids.contains("wing_09") && loader.getModContainer("cobbreeding").filter(c ->
+                            c.getMetadata().getVersion().getFriendlyString().equals("2.4.1")).isEmpty()) return;
+                    if ((ids.contains("wing_02") || ids.contains("wing_04"))
+                            && loader.getModContainer("cobblemon_spawn_alerts").filter(c ->
+                            !c.getMetadata().getVersion().getFriendlyString().equals("1.14.0")).isPresent()) return;
+                }
+                var policy = new WingBenefits(properties, ids);
+                if (multi) {
+                    reads = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS,
+                            new ArrayBlockingQueue<>(64), Thread.ofPlatform().daemon().name("wing-proof-",0).factory());
+                    WingBenefits.catalog(Optional.of(policy));
+                    org.slf4j.LoggerFactory.getLogger("WingTrial").info("Asas multiplayer {}", ids);
+                }
                 trials = p -> {
-                    if (p.getUUID().toString().equals(id)) join(p, effects, policy);
+                    if (multi || p.getUUID().toString().equals(id)) join(p, effects, policy);
                 };
             } catch (Exception | LinkageError failure) {
-                org.slf4j.LoggerFactory.getLogger("WingTrial").warn("Asas em teste indisponíveis", failure);
+                org.slf4j.LoggerFactory.getLogger("WingTrial").warn("Benefícios das asas indisponíveis", failure);
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> trials.accept(handler.player));
@@ -119,11 +161,20 @@ public final class WingTrial {
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             trials = p -> {};
+            WingBenefits.catalog(Optional.empty());
+            if (reads != null) { reads.shutdownNow(); reads = null; }
             List.copyOf(live.keySet()).forEach(WingTrial::remove);
         });
+        if (multi) net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((actor, level, hand, target, hit) -> {
+            if (actor instanceof ServerPlayer p && target instanceof ServerPlayer) {
+                var attacker = live.get(p);
+                if (attacker != null) attacker.combat();
+            }
+            return net.minecraft.world.InteractionResult.PASS;
+        });
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) -> {
-            var hurt = live.get(victim); if (hurt != null) hurt.interrupt();
-            var attacker = live.get(source.getEntity()); if (attacker != null) attacker.interrupt();
+            var hurt = live.get(victim); if (hurt != null) hurt.combat();
+            var attacker = live.get(source.getEntity()); if (attacker != null) attacker.combat();
             return true;
         });
         ServerLivingEntityEvents.AFTER_DEATH.register((victim, source) -> {
@@ -154,13 +205,20 @@ public final class WingTrial {
 
     private long tick() { return player.server.getTickCount(); }
 
+    private void combat() {
+        readyTick = -2;
+        revision++;
+        if (cobble) WingCobble.remove(player);
+        interrupt();
+    }
+
     private void interrupt() {
         actions.reset();
         safeAfter = Math.max(safeAfter, tick() + 600);
         clear(player);
     }
 
-    // Age from dispatch, never from the callback. Only one trial UUID can poll.
+    // Age from dispatch, including queue time. No database work on the game thread.
     private boolean fresh(long deadline, long start) {
         return tick() < deadline && System.nanoTime() - start < PROOF_NANOS;
     }
@@ -184,7 +242,10 @@ public final class WingTrial {
         long deadline = sent + PROOF_TICKS;
         pending = true;
         try {
-            GemsApi.wingsAsync(player.getUUID()).orTimeout(200, TimeUnit.MILLISECONDS)
+            UUID owner = player.getUUID();
+            var read = multiplayer ? CompletableFuture.supplyAsync(() -> GemsApi.wings(owner), reads)
+                    : GemsApi.wingsAsync(owner);
+            read.orTimeout(200, TimeUnit.MILLISECONDS)
                     .whenComplete((result, failure) -> player.server.execute(() -> {
                         if (live.get(player) != this || request != token) return;
                         pending = false;
@@ -210,8 +271,10 @@ public final class WingTrial {
 
     private Session session(boolean isolatedEncounter) {
         try {
-            if (player.server.isPvpAllowed() || (!isolatedEncounter && player.server.getPlayerCount() != 1) || GemsApi.salesEnabled()
-                    || CombatTracker.isInCombat(player) || !player.getActiveEffects().isEmpty()
+            if (multiplayer ? GemsApi.externalSalesEnabled() || player.getTags().contains("bbe_no_wing_benefits")
+                    : player.server.isPvpAllowed() || (!isolatedEncounter && player.server.getPlayerCount() != 1)
+                    || GemsApi.salesEnabled()) return null;
+            if (CombatTracker.isInCombat(player) || !player.getActiveEffects().isEmpty()
                     || player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) > 8
                     || !Regions.openForWingLab(player)) return null;
             String wing = effects.selected(player);
@@ -242,6 +305,7 @@ public final class WingTrial {
     }
 
     boolean bands() { return policy.naturalBands; }
+    int jadeRange() { return bands() ? policy.jadeMax : 10; }
     boolean jadeReady() { return previous.equals("wing_02") && tick()/20 >= cursor.nextSecond(); }
 
     double local(Effect effect, UUID source, double distance, double base) {
@@ -256,7 +320,7 @@ public final class WingTrial {
         if (decision.isEmpty()) return base;
         cursor = decision.get().next();
         double adjusted = decision.get().probability().orElseThrow();
-        if (bands()) org.slf4j.LoggerFactory.getLogger("WingTrial").info(
+        if (bands() && (!multiplayer || Boolean.getBoolean("bigbangessentials.wings.trace"))) org.slf4j.LoggerFactory.getLogger("WingTrial").info(
                 "natural {} d2={} base={} adjusted={} sequence={}",effect,distance,base,adjusted,sequence);
         return adjusted;
     }
@@ -289,7 +353,9 @@ public final class WingTrial {
                 refreshAt = 0;
                 interrupt();
             }
-            if (wing.isEmpty() || CombatTracker.isInCombat(player)) { interrupt(); return; }
+            if (wing.isEmpty()) return;
+            if (CombatTracker.isInCombat(player)) { interrupt(); return; }
+            if (multiplayer && tick() < safeAfter) { clear(player); return; }
             if (!rights.isEmpty() && !fresh(validUntil,proofStart)) forgetProof();
             if (tick() >= refreshAt) refresh();
             Session session = session();

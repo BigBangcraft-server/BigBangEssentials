@@ -75,7 +75,7 @@ public final class NaturalRoll {
                 && e.getKey().getClass() == PokemonSpawnDetail.class)) return info;
         var original = info.getSpawnablePositionWeights();
         var adjusted = LocalWeights.adjust(original, roll::distance,
-                (d,p) -> roll.trial.local(LOCAL_SPAWN, roll.cause.getEntityUUID(), d, p), roll.trial.bands());
+                (d,p) -> roll.trial.local(LOCAL_SPAWN, roll.cause.getEntityUUID(), d, p), roll.trial.jadeRange());
         if (original == adjusted) return info;
         var copy = new SelectingSpawnInformation();
         copy.getSpawnablePositionWeights().putAll(adjusted);
@@ -86,7 +86,8 @@ public final class NaturalRoll {
         var roll = ACTIVE.get();
         if (roll == null) return;
         double d = roll.distance(position);
-        if (roll.trial.bands() ? d>=256 && d<=1024 : d<=100) roll.chosen = position;
+        int range = roll.trial.jadeRange();
+        if (roll.trial.bands() ? d>=256 && d<=range*range : d<=100) roll.chosen = position;
     }
 
     public static void bind(SpawnAction<?> action) {
