@@ -40,6 +40,7 @@ dependencies {
     modCompileOnly 'net.luckperms:api:5.4'
     modCompileOnly 'curse.maven:architectury-api-419699:5786327' // Architectury API Fabric
     modCompileOnly "maven.modrinth:cobblemon:${cobblemon_fabric_version_id}"
+    compileOnly 'org.jetbrains.kotlin:kotlin-stdlib:2.2.20'
 
     // Testing
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'

@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "com.pedrodalben.bigbangessentials.fabric.mixin.natural",
+  "plugin": "com.pedrodalben.bigbangessentials.fabric.mixin.natural.NaturalPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["NaturalArea", "NaturalSelector", "NaturalCreation", "NaturalShiny",
+             "PrivateWild", "PrivateProjectile", "PrivateBattle", "PrivateAlerts"],
+  "injectors": { "defaultRequire": 1 }
+}

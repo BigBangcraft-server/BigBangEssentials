@@ -26,6 +26,39 @@ public final class WingTrial {
     private long safeAfter, refreshAt, validUntil;
     private Set<String> rights = Set.of();
     private String previous = "";
+    private final WingActions actions = new WingActions();
+    private static boolean cobble;
+    private long readyTick = -2;
+    private long revision;
+    long revision() { return revision; }
+    static WingTrial current(ServerPlayer p) {
+        return p.server.isSameThread() ? live.get(p) : null;
+    }
+    boolean readyLastTick(String id) { return previous.equals(id) && tick() - readyTick <= 1; }
+    static boolean eligible(ServerPlayer p, String id) {
+        var t = current(p);
+        if (t == null || !id.equals(t.previous)) return false;
+        return t.session() != null;
+    }
+
+    static Optional<Decision> take(ServerPlayer p, Effect effect) {
+        var t = current(p);
+        if (t == null) return Optional.empty();
+        var s = t.session();
+        if (s == null) return Optional.empty();
+        var d = t.effects.evaluate(p,t.policy,s,effect,t.cursor,t.tick()/20,t.cursor.sequence()+1);
+        d.ifPresent(result -> t.cursor = result.next());
+        return d;
+    }
+
+    static double scalar(ServerPlayer p, Effect effect, double value) {
+        if (!Double.isFinite(value) || value <= 0) return value;
+        return take(p,effect).map(d -> d.adjusted(value)).orElse(value);
+    }
+
+    static boolean roll(ServerPlayer p, Effect effect) {
+        return take(p,effect).map(d -> d.grantOne(p.getRandom().nextDouble())).orElse(false);
+    }
 
     private WingTrial(ServerPlayer player, WingServerEffects effects, WingBenefits policy) {
         this.player = player;
@@ -36,9 +69,29 @@ public final class WingTrial {
         cursor = new Cursor(player.getUUID(), 0, 0);
     }
 
+    // Leaderboards reads this same exclusion set at startup. Missing evidence disables the trial.
+    static boolean excluded(java.nio.file.Path file, String id) {
+        try (var in = java.nio.file.Files.newBufferedReader(file)) {
+            var excluded = com.google.gson.JsonParser.parseReader(in).getAsJsonObject().getAsJsonArray("excluded");
+            for (var entry : excluded) if (id.equals(entry.getAsString())) return true;
+        } catch (java.io.IOException | RuntimeException unavailable) {
+            return false;
+        }
+        return false;
+    }
+
     public static void register() {
         String id = System.getProperty(KEY, "");
         if (id.isEmpty() || GemsApi.salesEnabled() || !FabricLoader.getInstance().isModLoaded("bigminecraftaddons")) return;
+        var loader = FabricLoader.getInstance();
+        if (loader.isModLoaded("bigbangleaderboards")
+                && !excluded(loader.getConfigDir().resolve("bigbangleaderboards.json"),id)) return;
+        WingActions.register();
+        if (FabricLoader.getInstance().getModContainer("cobblemon")
+                .filter(mod -> mod.getMetadata().getVersion().getFriendlyString().startsWith("1.8.4+")).isPresent()) {
+            WingCobble.register();
+            cobble = true;
+        }
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             if (server.isPvpAllowed() || GemsApi.salesEnabled()) return;
             try (var stream = WingTrial.class.getResourceAsStream("/wing-lab.properties")) {
@@ -84,14 +137,23 @@ public final class WingTrial {
     }
 
     static void remove(ServerPlayer player) {
-        if (live.remove(player) != null) WingServerEffects.clear(player);
+        if (live.remove(player) != null) {
+            clear(player);
+            if (cobble) WingCobble.remove(player);
+        }
+    }
+
+    private static void clear(ServerPlayer p) {
+        WingServerEffects.clear(p);
+        WingActions.clear(p);
     }
 
     private long tick() { return player.server.getTickCount(); }
 
     private void interrupt() {
+        actions.reset();
         safeAfter = Math.max(safeAfter, tick() + 600);
-        WingServerEffects.clear(player);
+        clear(player);
     }
 
     private void refresh() {
@@ -101,14 +163,16 @@ public final class WingTrial {
                 .whenComplete((result, failure) -> player.server.execute(() -> {
                     if (live.get(player) != this || expiry != refreshAt || tick() >= expiry) return;
                     rights = failure == null && result != null ? Set.copyOf(result) : Set.of();
-                    validUntil = expiry;
-                    if (!rights.contains(previous)) WingServerEffects.clear(player);
+                    validUntil = expiry + 60; // Keep existing proof only through the next bounded refresh.
+                    if (!rights.contains(previous)) clear(player);
                 }));
     }
 
-    private Session session() {
+    private Session session() { return session(false); }
+
+    private Session session(boolean isolatedEncounter) {
         try {
-            if (player.server.isPvpAllowed() || player.server.getPlayerCount() != 1 || GemsApi.salesEnabled()
+            if (player.server.isPvpAllowed() || (!isolatedEncounter && player.server.getPlayerCount() != 1) || GemsApi.salesEnabled()
                     || CombatTracker.isInCombat(player) || !player.getActiveEffects().isEmpty()
                     || player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) > 8
                     || !Regions.openForWingLab(player)) return null;
@@ -127,10 +191,38 @@ public final class WingTrial {
         }
     }
 
+    static WingTrial natural(ServerPlayer player) {
+        if (!player.server.isSameThread()) return null;
+        WingTrial t = live.get(player);
+        return t != null && ("wing_02".equals(t.previous) || "wing_04".equals(t.previous)) ? t : null;
+    }
+
+    static boolean validEncounter(ServerPlayer player, net.minecraft.world.entity.Entity entity) {
+        var trial = natural(player);
+        return trial != null && NaturalIsolation.matches(entity, player, trial.previous)
+                && trial.session(true) != null;
+    }
+
+    double local(Effect effect, UUID source, double distance, double base) {
+        if (natural(player) != this || !NaturalIsolation.alone(player)) return base;
+        Session s = session(true);
+        if (s == null) return base;
+        long sequence = cursor.sequence() + 1;
+        // PlayerSpawner.tick scope, matching cause, native post-cap selector and 3x3 claim check.
+        Attempt attempt = new Attempt(source, s.revision(), sequence, true, true, true, true,
+                true, true, 1, distance, base);
+        var decision = policy.simulate(s, effect, cursor, tick()/20, sequence, attempt);
+        if (decision.isEmpty()) return base;
+        cursor = decision.get().next();
+        return decision.get().probability().orElseThrow();
+    }
+
     void update() {
         try {
             String wing = effects.selected(player);
+            if (cobble && !wing.isEmpty() && !wing.equals("wing_15")) WingCobble.cancelVictory(player);
             if (!wing.equals(previous)) {
+                revision++;
                 previous = wing;
                 rights = Set.of();
                 validUntil = 0;
@@ -140,12 +232,20 @@ public final class WingTrial {
             if (wing.isEmpty() || CombatTracker.isInCombat(player)) { interrupt(); return; }
             if (tick() >= refreshAt) refresh();
             Session session = session();
-            if (session == null) { WingServerEffects.clear(player); return; }
+            if (session == null) { clear(player); actions.reset(); return; }
+            readyTick = tick();
+            actions.tick(player,wing);
+            if (cobble) WingCobble.ready(player,wing);
             cursor = effects.attributes(player, policy, session, cursor, tick()/20, cursor.sequence()+1);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             interrupt();
         }
     }
+
+    public static boolean trackBall(ServerPlayer p, net.minecraft.world.item.Item item) {
+        return cobble && current(p) != null && WingCobble.start(p,item);
+    }
+    public static void finishBall(ServerPlayer p, boolean consumed) { WingCobble.finish(p,consumed); }
 
     public static float heal(ServerPlayer player, float base) {
         if (!player.server.isSameThread()) return base;

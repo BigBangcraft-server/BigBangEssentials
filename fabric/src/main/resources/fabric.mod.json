@@ -18,7 +18,8 @@
     ]
   },
   "mixins": [
-    "bigbangessentials.mixins.json"
+    "bigbangessentials.mixins.json",
+    "bigbangessentials-natural.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.16.9",

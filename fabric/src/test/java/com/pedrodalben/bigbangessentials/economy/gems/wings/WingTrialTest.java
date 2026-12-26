@@ -24,6 +24,114 @@ class WingTrialTest {
         net.minecraft.server.Bootstrap.bootStrap();
     }
 
+    @Test void rankingRequiresExclusion(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var file = dir.resolve("ranking.json");
+        String id = UUID.randomUUID().toString();
+        assertFalse(WingTrial.excluded(file,id));
+        java.nio.file.Files.writeString(file,"{}");
+        assertFalse(WingTrial.excluded(file,id));
+        java.nio.file.Files.writeString(file,"{\"excluded\":[\"" + id + "\"]}");
+        assertTrue(WingTrial.excluded(file,id));
+        assertFalse(WingTrial.excluded(file,UUID.randomUUID().toString()));
+    }
+
+    @Test void remainingEventGates() throws Exception {
+        var server = mock(MinecraftServer.class);
+        var p = mock(ServerPlayer.class);
+        var field = ServerPlayer.class.getDeclaredField("server");
+        field.setAccessible(true);
+        field.set(p,server);
+        var id = UUID.randomUUID();
+        when(p.getUUID()).thenReturn(id);
+        when(server.isSameThread()).thenReturn(true);
+        when(server.getPlayerCount()).thenReturn(1);
+        doAnswer(call -> { ((Runnable)call.getArgument(0)).run(); return null; }).when(server).execute(any(Runnable.class));
+        var random = mock(net.minecraft.util.RandomSource.class);
+        when(p.getRandom()).thenReturn(random);
+        when(random.nextDouble()).thenReturn(.049);
+        var water = new AttributeInstance(Attributes.WATER_MOVEMENT_EFFICIENCY, a -> {});
+        when(p.getAttribute(Attributes.WATER_MOVEMENT_EFFICIENCY)).thenReturn(water);
+        when(p.getAttributeValue(Attributes.MOVEMENT_SPEED)).thenReturn(.13);
+        when(p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET)).thenReturn(ItemStack.EMPTY);
+        var inventory = new net.minecraft.world.entity.player.Inventory(p);
+        when(p.getInventory()).thenReturn(inventory);
+        when(p.position()).thenReturn(net.minecraft.world.phys.Vec3.ZERO);
+        var config = new Properties();
+        try (var stream = getClass().getResourceAsStream("/wing-lab.properties")) { config.load(stream); }
+        config.setProperty("simulation","true");
+        var policy = new WingBenefits(config);
+        var effects = new WingServerEffects(WingTrialTest.class.getMethod("candidate",ServerPlayer.class));
+        int clock = 0;
+        try (var api = mockStatic(GemsApi.class); var regions = mockStatic(Regions.class)) {
+            regions.when(() -> Regions.openForWingLab(p)).thenReturn(true);
+            for (int index : List.of(3,7,8,9,10,11,12,13,15)) {
+                String key = String.format(Locale.ROOT,"wing_%02d",index);
+                var trigger = WingBenefits.Effect.valueOf(config.getProperty(key).split(",")[0]);
+                selected = key;
+                when(server.getTickCount()).thenReturn(clock);
+                api.when(() -> GemsApi.wingsAsync(id)).thenReturn(CompletableFuture.completedFuture(Set.of()));
+                var trial = WingTrial.join(p,effects,policy);
+                trial.update();
+                clock += 1201;
+                when(server.getTickCount()).thenReturn(clock);
+                trial.update();
+                assertTrue(WingTrial.take(p,trigger).isEmpty(),key);
+                api.when(() -> GemsApi.wingsAsync(id)).thenReturn(CompletableFuture.completedFuture(Set.of(key)));
+                clock += 201;
+                when(server.getTickCount()).thenReturn(clock);
+                when(p.isSwimming()).thenReturn(index == 7);
+                when(p.isSprinting()).thenReturn(index == 7);
+                when(p.isInWater()).thenReturn(index == 7);
+                trial.update();
+                assertTrue(WingTrial.eligible(p,key),key);
+                assertTrue(WingTrial.take(p,WingBenefits.Effect.WALK_SPEED).isEmpty(),key);
+                switch (index) {
+                    case 3 -> {
+                        var hook = mock(net.minecraft.world.entity.projectile.FishingHook.class);
+                        doReturn(net.minecraft.world.entity.EntityType.FISHING_BOBBER).when(hook).getType();
+                        when(hook.getPlayerOwner()).thenReturn(p);
+                        p.fishing = hook;
+                        assertEquals(190,WingActions.fishing(hook,200));
+                        p.fishing = null;
+                        assertEquals(200,WingActions.fishing(hook,200));
+                    }
+                    case 7 -> {
+                        double k = water.getValue()/2;
+                        assertEquals(.22,(.02 + .11*k)/(.1 + .354*k),1e-6);
+                        trial.update();
+                        assertEquals(1,water.getModifiers().size());
+                    }
+                    case 8 -> {
+                        when(p.isFallFlying()).thenReturn(true);
+                        var stack = new ItemStack(Items.FIREWORK_ROCKET);
+                        stack.set(net.minecraft.core.component.DataComponents.FIREWORKS,
+                                new net.minecraft.world.item.component.Fireworks(1,List.of()));
+                        assertTrue(WingActions.saveRocket(p,stack));
+                        assertFalse(WingActions.saveRocket(p,stack));
+                        when(p.isFallFlying()).thenReturn(false);
+                    }
+                    case 9 -> assertEquals(22,WingTrial.scalar(p,trigger,20),1e-8);
+                    case 10,12 -> {
+                        assertTrue(WingTrial.roll(p,trigger));
+                        assertFalse(WingTrial.roll(p,trigger));
+                    }
+                    case 11 -> {
+                        assertEquals(9,WingActions.fall(p,10));
+                        assertEquals(10,WingActions.fall(p,10));
+                    }
+                    case 13,15 -> assertEquals(105,WingTrial.scalar(p,trigger,100),1e-8);
+                    default -> fail(key);
+                }
+                selected = "";
+                trial.update();
+                assertTrue(WingTrial.take(p,trigger).isEmpty(),key);
+                assertEquals(0,water.getValue());
+                WingTrial.remove(p);
+                assertFalse(WingTrial.eligible(p,key));
+            }
+        } finally { WingTrial.remove(p); }
+    }
+
     @Test void sessionAndEffects() throws Exception {
         var server = mock(MinecraftServer.class);
         var p = mock(ServerPlayer.class);

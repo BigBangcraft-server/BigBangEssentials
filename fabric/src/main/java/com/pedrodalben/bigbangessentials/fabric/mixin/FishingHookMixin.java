@@ -16,6 +16,22 @@ import java.util.List;
 
 @Mixin(FishingHook.class)
 public abstract class FishingHookMixin {
+    @Shadow private int timeUntilLured;
+    @Shadow @org.spongepowered.asm.mixin.Final private int lureSpeed;
+    @org.spongepowered.asm.mixin.Unique private int wingBefore;
+
+    @Inject(method="catchingFish", at=@At("HEAD"))
+    private void wingBeforeWait(net.minecraft.core.BlockPos pos, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        wingBefore = timeUntilLured;
+    }
+
+    @Inject(method="catchingFish", at=@At("RETURN"))
+    private void wingAfterWait(net.minecraft.core.BlockPos pos, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (wingBefore <= 0 && timeUntilLured > 0 && lureSpeed == 0)
+            timeUntilLured = com.pedrodalben.bigbangessentials.economy.gems.wings.WingActions.fishing(
+                    (FishingHook)(Object)this, timeUntilLured);
+    }
+
     @Shadow public abstract net.minecraft.world.entity.player.Player getPlayerOwner();
 
     @Inject(

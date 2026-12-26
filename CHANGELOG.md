@@ -6,6 +6,10 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 - Opt-in Fabric sandbox for five gem packs, private Pix map, signed order notifications, reconciliation and idempotent SQL credit. Standard builds keep the preview and omit the payment module. No real payments.
 
+- Fabric wing trial. Added owner-scoped natural position selection and shiny rolls within ten blocks. Active incense and unknown influences veto the bonus. No extra spawns or global rate changes. Disabled by default.
+
+- Fabric trial only. Added server handling for rod wait time, swimming, plain rockets, Cobbreeding egg timers, mature crops, accidental falls, failed basic balls, wild catch rate and solo wild victory XP. The tester must be excluded when BigBangLeaderboards is installed. No live perk sales or activation.
+
 - Fabric lab only. Added an opt-in single-player trial for sprint exhaustion, natural healing, pickaxe mining and walking. Requires a verified receipt, a safe area, PvP off and sales closed. Disabled by default. No perks advertised or granted by the storefront.
 
 - Staging only. Trainer storefront for 15 paid wings, personal Safari boosters and combo receipts. Preserves the TAB fix. The 15 wing benefits are disabled. Head, bag and four effect slots are reserved pending authorization and pricing. Pix is preview-only and booster purchases default to disabled. The retired Andorinha grants no flight.
