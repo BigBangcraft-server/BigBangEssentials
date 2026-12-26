@@ -10,7 +10,7 @@ public final class WingEquipment {
         if (!Boolean.getBoolean("bigbangessentials.gems.headXp.enabled")
                 || !Boolean.getBoolean("bigbangessentials.gems.headXp.preview23")) return false;
         for (String skill : HeadSkillXp.SKILLS.values()) {
-            if (HeadSkillXp.percent(id, skill) > 0) return true;
+            if (HeadSkillXp.percent(id, skill) > 0 || HeadSkillXp.practicePercent(id, skill) > 0) return true;
         }
         return false;
     }
