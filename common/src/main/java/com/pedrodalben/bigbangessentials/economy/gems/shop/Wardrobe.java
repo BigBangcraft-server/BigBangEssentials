@@ -3,12 +3,25 @@ package com.pedrodalben.bigbangessentials.economy.gems.shop;
 import java.util.*;
 
 /**
- * Server-side contract for the future wardrobe handshake. The server supplies
+ * Server-side contract for the wardrobe handshake. The server supplies
  * validated products and receipts. The connection can only narrow that set.
  * No prices, packet handlers or enabled categories are registered here.
  */
 public final class Wardrobe {
     private Wardrobe() {}
+
+    private static volatile java.util.function.BooleanSupplier bagStorage = () -> false;
+
+    /** Storage owner registers a nonblocking readiness check. Never use a receipt as proof of storage health. */
+    public static void installBagStorage(java.util.function.BooleanSupplier available) {
+        bagStorage = Objects.requireNonNull(available);
+    }
+
+    static boolean bagsAvailable() {
+        if (!Boolean.getBoolean("bigbangessentials.gems.wardrobe.bags")) return false;
+        try { return bagStorage.getAsBoolean(); }
+        catch (RuntimeException | LinkageError unavailable) { return false; }
+    }
 
     public enum Category {
         HEAD("head",Set.of("head_rally","head_atlas","head_wisp","head_wyrm","head_pulse","head_reef",
@@ -79,7 +92,7 @@ public final class Wardrobe {
         return Optional.of(new Snapshot(category,visible,owned,selected));
     }
 
-    // Prevent a hand-edited generic catalog from bypassing the future handshake.
+    // Prevent a hand-edited generic catalog from bypassing the wardrobe handshake.
     static boolean reserved(String category,String id) {
         if ("effects".equals(category) || id.startsWith("effects_")) return true;
         for (var slot:Category.values())

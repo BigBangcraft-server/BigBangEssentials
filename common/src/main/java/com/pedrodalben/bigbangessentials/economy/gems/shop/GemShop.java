@@ -46,6 +46,18 @@ public final class GemShop {
             throw new IllegalArgumentException("Referência de compra inválida");
         if (!manager.shopAvailable()) return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
         if (Wardrobe.reserved(quote.category(),quote.id()) || !catalog.products().contains(quote)) throw new IllegalArgumentException("Oferta alterada");
+        return debitPermanent(manager, player, quote, requestKey);
+    }
+
+    // Only the menu may enter here, after checking the current connection on the server thread.
+    static GemOperationResult purchaseWearable(GemsManager manager, UUID player, GemCatalog.Product quote) {
+        if (!manager.shopAvailable() || !WardrobeOffers.approved(quote))
+            return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
+        return debitPermanent(manager, player, quote, UUID.randomUUID().toString());
+    }
+
+    private static GemOperationResult debitPermanent(GemsManager manager, UUID player,
+                                                     GemCatalog.Product quote, String requestKey) {
         String key = prefix(player) + quote.id();
         return manager.debit(new GemDebitRequest(player, quote.price(), "gemshop", quote.id(), player,
             key, requestKey, Map.of()));

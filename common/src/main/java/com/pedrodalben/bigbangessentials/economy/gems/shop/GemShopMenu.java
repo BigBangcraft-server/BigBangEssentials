@@ -46,6 +46,16 @@ public final class GemShopMenu extends ChestMenu {
 
     private static volatile Predicate<ServerPlayer> fittingSupport = player -> false;
 
+    private static volatile Predicate<ServerPlayer> wardrobeSupport = player -> false;
+
+    public static void installWardrobeSupport(Predicate<ServerPlayer> support) {
+        wardrobeSupport = Objects.requireNonNull(support);
+    }
+
+    private static boolean canShopWardrobe(ServerPlayer player) {
+        return WardrobeOffers.enabled() && fittingSupport.test(player) && wardrobeSupport.test(player);
+    }
+
     public static void installFittingSupport(Predicate<ServerPlayer> support) {
         fittingSupport = Objects.requireNonNull(support);
     }
@@ -117,22 +127,31 @@ public final class GemShopMenu extends ChestMenu {
             return 0;
         }
         if (quote != null && GemsApi.isWing(quote.id()) && !requireWings(player)) return 0;
+        boolean wardrobe = canShopWardrobe(player);
+        boolean wearable = quote != null && Wardrobe.reserved(quote.category(), quote.id());
+        if (wearable && !wardrobe) {
+            player.sendSystemMessage(text("Coleção indisponível. Nenhuma gema usada.", YELLOW));
+            return 0;
+        }
         if (!BUSY.add(uuid)) return 0;
         CompletableFuture.supplyAsync(() -> {
             try {
                 if (!manager.shopAvailable()) throw new IllegalStateException("Gemas desativadas");
-                var catalog = GemCatalog.load(icon -> item(icon) != Items.AIR).storefront();
+                var base = GemCatalog.load(icon -> item(icon) != Items.AIR).storefront();
+                var catalog = wardrobe ? WardrobeOffers.append(base) : base;
                 String notice = null;
                 if (quote != null) {
                     if (!catalog.products().contains(quote) || GemsApi.isWing(quote.id()) && quote.price()!=50) notice = "Oferta alterada. Confira os novos valores.";
                     else if (manager.entitlements(uuid).contains(quote.id())) notice = "Já está na sua coleção.";
                     else {
                         // Catalog and ledger reads may outlive the connection or the open confirmation.
-                        if (GemsApi.isWing(quote.id()) && !server.submit(() ->
+                        if ((wearable || GemsApi.isWing(quote.id())) && !server.submit(() ->
                                 server.getPlayerList().getPlayer(uuid) == player && player.containerMenu == prior
-                                && PermissionAPI.hasPermission(uuid, BALANCE) && requireWings(player))
+                                && PermissionAPI.hasPermission(uuid, BALANCE)
+                                && (wearable ? canShopWardrobe(player) : requireWings(player)))
                                 .orTimeout(5, TimeUnit.SECONDS).join()) return null;
-                        var result = GemShop.purchase(manager, uuid, catalog, quote, UUID.randomUUID().toString());
+                        var result = wearable ? GemShop.purchaseWearable(manager, uuid, quote)
+                                : GemShop.purchase(manager, uuid, catalog, quote, UUID.randomUUID().toString());
                         notice = result.success() ? "Na sua coleção • " + quote.name()
                             : result.failure() == GemOperationFailure.IDEMPOTENCY_CONFLICT
                             && manager.entitlements(uuid).contains(quote.id()) ? "Já está na sua coleção."
@@ -207,11 +226,8 @@ public final class GemShopMenu extends ChestMenu {
                 menu.put(38, Items.CHEST, "Todas as categorias", AQUA, () -> categories(player));
                 menu.put(40, Items.FEATHER, "Minhas asas", GREEN, menu::collection, "Abrir coleção • /asas");
                 if (fittingSupport.test(player))
-                    menu.put(41, Items.ARMOR_STAND, "Provador pessoal", AQUA, () -> {
-                        if (!fittingSupport.test(player)) return;
-                        player.closeContainer();
-                        player.server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "bmcprovador");
-                    }, "Cabeça, mochilas e efeitos", "Prévia sem venda • Apenas nesta sessão");
+                    menu.put(41, Items.ARMOR_STAND, "Provador grátis", AQUA, menu::fitting,
+                        "Cabeça, mochilas e efeitos", "Provar não gasta gemas");
                 if (PermissionAPI.hasPermission(player.getUUID(), HISTORY))
                     menu.put(42, Items.WRITABLE_BOOK, "Histórico de gemas", YELLOW, () -> request(player,null,null,1));
             });
@@ -299,18 +315,26 @@ public final class GemShopMenu extends ChestMenu {
                         menu.put(index, Items.BARRIER, p.name(), RED, null, "Atualize o Big Minecraft Addons para comprar asas.");
                         continue;
                     }
+                    boolean cosmetic = Wardrobe.reserved(id, p.id());
+                    Runnable action = mine ? null : () -> confirm(player, p);
+                    if (mine && cosmetic) action = menu::fitting;
+                    String status = !mine ? p.price() + " gemas • Ver detalhes"
+                        : cosmetic ? "✓ Na coleção • Equipar no provador" : "✓ Na coleção • "+p.price()+" gemas";
                     menu.put(index, GemsApi.isWing(p.id()) ? Items.CLAY_BALL : item(p.icon()), p.name(), mine ? GREEN : AQUA,
-                        mine ? null : () -> confirm(player, p),
-                        mine ? "✓ Na coleção • "+p.price()+" gemas" : p.price() + " gemas • Ver detalhes",WingBenefits.storefront(p.id(), p.description()));
+                        action, status, WingBenefits.storefront(p.id(), p.description()));
                     menu.wingModel(index,p);
                     if (mine) menu.glow(index);
                 }
                 menu.put(45, Items.ARROW, "Categorias", YELLOW, () -> categories(player));
-                menu.put(49, Items.ELYTRA, "Minhas asas", AQUA, menu::collection);
+                if (Wardrobe.reserved(id, "") && fittingSupport.test(player))
+                    menu.put(49, Items.ARMOR_STAND, "Provador grátis", AQUA, menu::fitting,
+                        "Veja os modelos e equipe os seus", "Provar não gasta gemas");
+                else menu.put(49, Items.ELYTRA, "Minhas asas", AQUA, menu::collection);
             });
         }
 
         void confirm(ServerPlayer player, GemCatalog.Product p) {
+            if (Wardrobe.reserved(p.category(), p.id()) && !canShopWardrobe(player)) return;
             if (GemsApi.isWing(p.id()) && !requireWings(player)) return;
             screen(player,"confirm", "Usar " + p.price() + " gemas?", menu -> {
                 String requirement = GemsApi.isWing(p.id()) ? "Requer o Addons atualizado" : "Compra permanente";
@@ -422,6 +446,12 @@ public final class GemShopMenu extends ChestMenu {
 
     private void wingModel(int slot,GemCatalog.Product product) {
         if (GemsApi.isWing(product.id())) model(slot,731300+Integer.parseInt(product.id().substring(5)));
+    }
+
+    private void fitting() {
+        if (!fittingSupport.test(owner)) return;
+        owner.closeContainer();
+        owner.server.getCommands().performPrefixedCommand(owner.createCommandSourceStack(), "bmcprovador");
     }
 
     private void collection() {

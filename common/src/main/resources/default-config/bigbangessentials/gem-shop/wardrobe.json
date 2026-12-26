@@ -1,0 +1,312 @@
+{
+  "categories": [
+    {
+      "id": "head",
+      "name": "Cabeça",
+      "icon": "minecraft:leather_helmet",
+      "description": "12 visuais permanentes • 15 gemas cada"
+    },
+    {
+      "id": "mochila",
+      "name": "Mochilas",
+      "icon": "minecraft:chest",
+      "description": "25 gemas cada • 54 espaços virtuais por mochila • Cumulativo"
+    },
+    {
+      "id": "effects",
+      "name": "Efeitos",
+      "icon": "minecraft:firework_star",
+      "description": "12 visuais permanentes • 20 gemas cada"
+    }
+  ],
+  "products": [
+    {
+      "id": "head_rally",
+      "category": "head",
+      "name": "Boné Circuito BigMon",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_atlas",
+      "category": "head",
+      "name": "Explorador do Cerrado",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_wisp",
+      "category": "head",
+      "name": "Meia-máscara Vulto",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_wyrm",
+      "category": "head",
+      "name": "Coroa Dracônica",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_pulse",
+      "category": "head",
+      "name": "Tiara Faísca",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_reef",
+      "category": "head",
+      "name": "Elmo Recife",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_gala",
+      "category": "head",
+      "name": "Cartola Meia-noite",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_lotus",
+      "category": "head",
+      "name": "Grampo Flor da Névoa",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_orbit",
+      "category": "head",
+      "name": "Fones Órbita",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_spore",
+      "category": "head",
+      "name": "Boina Esporinho",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_comet",
+      "category": "head",
+      "name": "Aro Cometa",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_pilot",
+      "category": "head",
+      "name": "Óculos Aeropostal",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "mochila_treinador",
+      "category": "mochila",
+      "name": "Treinador Rubi",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_expedicao",
+      "category": "mochila",
+      "name": "Serra Alta",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_carvalho",
+      "category": "mochila",
+      "name": "Oficina de Carvalho",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_dragao",
+      "category": "mochila",
+      "name": "Escama Vulcânica",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_fantasma",
+      "category": "mochila",
+      "name": "Vigília Espectral",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_submarina",
+      "category": "mochila",
+      "name": "Fossa Azul",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_pesquisa",
+      "category": "mochila",
+      "name": "Estação de Campo",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_mineracao",
+      "category": "mochila",
+      "name": "Veio de Ametista",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_jardim",
+      "category": "mochila",
+      "name": "Jardim de Bagas",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_raio",
+      "category": "mochila",
+      "name": "Linha de Choque",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_polar",
+      "category": "mochila",
+      "name": "Travessia Polar",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "mochila_orbita",
+      "category": "mochila",
+      "name": "Órbita BigMon",
+      "icon": "minecraft:chest",
+      "description": "Permanente • +54 espaços virtuais • /mochila",
+      "price": 25
+    },
+    {
+      "id": "effects_orvalho",
+      "category": "effects",
+      "name": "Orvalho lunar",
+      "icon": "minecraft:blaze_powder",
+      "description": "Permanente • Aura • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_broto",
+      "category": "effects",
+      "name": "Broto de jade",
+      "icon": "minecraft:blaze_powder",
+      "description": "Permanente • Aura • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_brasa",
+      "category": "effects",
+      "name": "Brasa solar",
+      "icon": "minecraft:blaze_powder",
+      "description": "Permanente • Aura • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_raio",
+      "category": "effects",
+      "name": "Passo elétrico",
+      "icon": "minecraft:feather",
+      "description": "Permanente • Rastro • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_neve",
+      "category": "effects",
+      "name": "Renda de gelo",
+      "icon": "minecraft:feather",
+      "description": "Permanente • Rastro • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_petala",
+      "category": "effects",
+      "name": "Pétalas ao vento",
+      "icon": "minecraft:feather",
+      "description": "Permanente • Rastro • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_portal",
+      "category": "effects",
+      "name": "Portal astral",
+      "icon": "minecraft:ender_pearl",
+      "description": "Permanente • Chegada • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_mare",
+      "category": "effects",
+      "name": "Maré azul",
+      "icon": "minecraft:ender_pearl",
+      "description": "Permanente • Chegada • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_cristal",
+      "category": "effects",
+      "name": "Geodo âmbar",
+      "icon": "minecraft:ender_pearl",
+      "description": "Permanente • Chegada • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_estrela",
+      "category": "effects",
+      "name": "Estrela guia",
+      "icon": "minecraft:nether_star",
+      "description": "Permanente • Captura • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_coracao",
+      "category": "effects",
+      "name": "Laço de afeto",
+      "icon": "minecraft:nether_star",
+      "description": "Permanente • Captura • Um efeito por tipo",
+      "price": 20
+    },
+    {
+      "id": "effects_insignia",
+      "category": "effects",
+      "name": "Selo BigMon",
+      "icon": "minecraft:nether_star",
+      "description": "Permanente • Captura • Um efeito por tipo",
+      "price": 20
+    }
+  ]
+}
