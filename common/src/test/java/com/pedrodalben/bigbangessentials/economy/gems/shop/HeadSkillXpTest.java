@@ -1,0 +1,43 @@
+package com.pedrodalben.bigbangessentials.economy.gems.shop;
+
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class HeadSkillXpTest {
+    @Test void verifiedSlotOnly() {
+        String prefix = "bigbangessentials.gems.headXp.";
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        var previous = new HashMap<String,String>();
+        for (String key : List.of("enabled","preview23","head_lamp"))
+            previous.put(prefix + key, System.getProperty(prefix + key));
+        try {
+            assertEquals(23, new HashSet<>(HeadSkillXp.SKILLS.values()).size());
+            HeadSkillXp.bind(id -> a.equals(id) ? "head_lamp" : null);
+            System.setProperty(prefix + "enabled", "false");
+            assertEquals(0, HeadSkillXp.percent(a, "mining"));
+            System.setProperty(prefix + "enabled", "true");
+            System.setProperty(prefix + "preview23", "true");
+            System.setProperty(prefix + "head_lamp", "10");
+            assertEquals(10, HeadSkillXp.percent(a, "mining"));
+            assertEquals(0, HeadSkillXp.percent(a, "repair"));
+            assertEquals(0, HeadSkillXp.percent(b, "mining"));
+            System.setProperty(prefix + "head_lamp", "5");
+            assertEquals(5, HeadSkillXp.percent(a, "mining"));
+            for (String bad : List.of("-1", "11", "garbage")) {
+                System.setProperty(prefix + "head_lamp", bad);
+                assertEquals(0, HeadSkillXp.percent(a, "mining"));
+            }
+            HeadSkillXp.bind(id -> "head_gala");
+            assertEquals(0, HeadSkillXp.percent(a, "salvage"));
+            HeadSkillXp.bind(id -> { throw new IllegalStateException(); });
+            assertEquals(0, HeadSkillXp.percent(a, "mining"));
+        } finally {
+            HeadSkillXp.bind(id -> null);
+            previous.forEach((key, value) -> {
+                if (value == null) System.clearProperty(key);
+                else System.setProperty(key, value);
+            });
+        }
+    }
+}

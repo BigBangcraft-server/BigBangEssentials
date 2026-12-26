@@ -24,8 +24,8 @@ public final class Wardrobe {
     }
 
     public enum Category {
-        HEAD("head",Set.of("head_rally","head_atlas","head_wisp","head_wyrm","head_pulse","head_reef",
-                "head_gala","head_lotus","head_orbit","head_spore","head_comet","head_pilot")),
+        HEAD("head",HeadSkillXp.catalog(Set.of("head_rally","head_atlas","head_wisp","head_wyrm","head_pulse","head_reef",
+                "head_gala","head_lotus","head_orbit","head_spore","head_comet","head_pilot"))),
         BAG("mochila",Set.of("mochila_treinador","mochila_expedicao","mochila_carvalho","mochila_dragao",
                 "mochila_fantasma","mochila_submarina","mochila_pesquisa","mochila_mineracao",
                 "mochila_jardim","mochila_raio","mochila_polar","mochila_orbita")),
