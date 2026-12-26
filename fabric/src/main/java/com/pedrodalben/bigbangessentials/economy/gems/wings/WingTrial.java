@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.economy.gems.wings;
 
 import com.pedrodalben.bigbangessentials.economy.gems.api.GemsApi;
+import com.pedrodalben.bigbangessentials.economy.gems.shop.WingEquipment;
 import com.pedrodalben.bigbangessentials.fabric.regions.Regions;
 import com.pedrodalben.bigbangessentials.teleportation.CombatTracker;
 import java.util.*;
@@ -271,7 +272,8 @@ public final class WingTrial {
 
     private Session session(boolean isolatedEncounter) {
         try {
-            if (multiplayer ? GemsApi.externalSalesEnabled() || player.getTags().contains("bbe_no_wing_benefits")
+            if (multiplayer ? GemsApi.externalSalesEnabled() || WingEquipment.conflicts(player.getUUID())
+                    || player.getTags().contains("bbe_no_wing_benefits")
                     : player.server.isPvpAllowed() || (!isolatedEncounter && player.server.getPlayerCount() != 1)
                     || GemsApi.salesEnabled()) return null;
             if (CombatTracker.isInCombat(player) || !player.getActiveEffects().isEmpty()
