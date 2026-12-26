@@ -19,6 +19,7 @@ public final class NaturalRoll {
     private final SpawnCause cause;
     private final ServerPlayer player;
     private final WingTrial trial;
+    private final long revision;
     private SpawnablePosition chosen;
     private PokemonSpawnAction jade;
 
@@ -26,6 +27,7 @@ public final class NaturalRoll {
         this.cause = cause;
         this.player = player;
         this.trial = trial;
+        this.revision = trial.revision();
     }
 
     public static <T> T area(Spawner spawner, SpawningZoneInput zone, Supplier<T> run) {
@@ -49,7 +51,8 @@ public final class NaturalRoll {
     }
 
     private double distance(SpawnablePosition pos) {
-        if (pos.getCause() != cause || pos.getWorld() != player.level() || cause.getEntity() != player
+        if (trial.revision() != revision || pos.getCause() != cause || pos.getWorld() != player.level()
+                || cause.getEntity() != player
                 || !clean(pos.getInfluences()) || !clean(cause.getSpawner().getInfluences())) return Double.NaN;
         var block = pos.getPosition();
         return player.distanceToSqr(block.getX()+0.5, block.getY()+1.0, block.getZ()+0.5);

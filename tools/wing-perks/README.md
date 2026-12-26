@@ -48,6 +48,19 @@ PlayerSpawner.getUuid identifica o gerador. SpawnEvent.getCause/getSpawner permi
 
 A extensão precisa correlacionar uma tentativa original e natural ao UUID e à revisão da sessão antes do sorteio. Exigir mundo igual, distância euclidiana ao quadrado ≤100, área permitida, somente o titular dentro do raio, interação e visibilidade privadas durante toda a vida da entidade e cap original livre. Sobreposição sempre veta. Nenhum tick, escolha por proximidade, rerrolagem, comando, isca ou spawn adicional. O titular deve estar sozinho num raio de 160 blocos. A tentativa deve vir de PlayerSpawner.tick com a causa original e o mesmo UUID. Influências não reconhecidas, incenso ativo e áreas protegidas vetam. O gancho permanente de incenso da Vitrine.2 só passa se estiver ocioso e pertencer a esse jogador. A entidade beneficiada é temporária, sem rastreamento por terceiros. A extensão de spawn não acrescenta uma tentativa se não houver posições locais e distantes elegíveis.
 
+### Testes focais de Jade e Eclipse
+
+Executar com Java 21 e os JARs FTB do perfil de laboratório. O teste de posição usa o seletor de Cobblemon com duas posições simuladas e pesos 4 e 6. A taxa esperada no raio passa de 40% para 44%. O teste de shiny usa checkRate com denominador 4 para observar 25% e 27,5%. Para a configuração 8192, a asserção determinística verifica o denominador 8192 / 1,10. O segundo checkRate, do tipo Tera, permanece intacto.
+
+```sh
+./gradlew --no-daemon --max-workers=1 --no-configuration-cache --configure-on-demand \
+  -PftbMods="$MODS" -Pcobblemon_fabric_version_id=1.8.4F -I tools/wing-perks/native.gradle \
+  :fabric:test --tests '*NativePositionTest' --tests '*NaturalWingTest' :fabric:remapJar
+~/.local/bin/codex-minecraft --leve -- bash tools/wing-perks/natural-probe.sh "$JAR" "$LAB" "$MODS"
+```
+
+LAB deve conter runtime/classpath.txt com caminhos relativos a runtime e .fabric/remappedJars do Fabric Loader 0.20.1. MODS deve ter uma cópia de cada dependência. Para incluir o observador, passar os caminhos absolutos de Spawn Alerts 1.14.0 e Ember Text API 2.5.0 como argumentos 4 e 5. O teste usa uma pasta temporária, carrega as classes sem inicializá-las e termina antes de abrir um mundo. O perfil com distância mínima de zona 16 e diâmetro 8 raramente oferece posições a dez blocos. Não reduzir a distância nem multiplicar tentativas. Medir a frequência real em mundo de homologação antes de anunciar.
+
 ## Evidência e pendências
 
 - Build 1636. Rodar :fabric:test com -I tools/wing-perks/native.gradle e filtros WingTrialTest, NaturalWingTest, NativePositionTest e RegionsTest. Doze testes aprovados. O seletor e o checkRate usam a dependência de desenvolvimento mapeada. O teste de carregamento Fabric do JAR usa o Cobblemon 1.8.4 do perfil de jogo. CheckWingLinks valida as referências remapeadas contra o binário instalado.
