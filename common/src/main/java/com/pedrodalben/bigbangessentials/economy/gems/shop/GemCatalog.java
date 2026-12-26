@@ -59,6 +59,13 @@ public record GemCatalog(List<Category> categories, List<Product> products) {
         }).toList());
     }
 
+    GemCatalog storefront() {
+        var items=products.stream().filter(p -> !Wardrobe.reserved(p.category,p.id)).toList();
+        if (items.size()==products.size()) return this;
+        var groups=categories.stream().filter(c -> items.stream().anyMatch(p -> p.category.equals(c.id))).toList();
+        return new GemCatalog(groups,items);
+    }
+
     public static GemCatalog load(Predicate<String> knownIcon) throws IOException {
         return read(ResourceUtil.getConfigPath("gem_shop.json"), knownIcon);
     }

@@ -32,7 +32,7 @@ public final class GemShop {
         if (requestKey == null || !requestKey.matches("[a-z0-9_:-]{1,96}"))
             throw new IllegalArgumentException("Referência de compra inválida");
         if (!manager.shopAvailable()) return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
-        if (!catalog.products().contains(quote)) throw new IllegalArgumentException("Oferta alterada");
+        if (Wardrobe.reserved(quote.category(),quote.id()) || !catalog.products().contains(quote)) throw new IllegalArgumentException("Oferta alterada");
         String key = prefix(player) + quote.id();
         return manager.debit(new GemDebitRequest(player, quote.price(), "gemshop", quote.id(), player,
             key, requestKey, Map.of()));
