@@ -4,6 +4,9 @@ here=Path(__file__).resolve().parent
 java=here.parents[3]
 sys.path.insert(0,str(here.parents[1]/'bigmoncraft'))
 import ensaio_vip_local as rt
+encounters="--encounters" in sys.argv
+edges="--edges" in sys.argv or encounters
+porto="--porto" in sys.argv
 compile_only="--compile" in sys.argv
 if not compile_only:
     if socket.if_nameindex()!=[(1,'lo')]:raise RuntimeError("Requires private network namespace")
@@ -23,6 +26,7 @@ with (nullcontext(e/"compile") if compile_only else tempfile.TemporaryDirectory(
     r.mkdir(exist_ok=True)
 
     (r/'private-lab').touch()
+    if edges or porto:(r/'edge-probe').touch()
     for name in ['config','mods','probe']: (r/name).mkdir(exist_ok=True)
     if not compile_only:
         for mod in mods: shutil.copyfile(mod,r/'mods'/mod.name)
@@ -30,6 +34,7 @@ with (nullcontext(e/"compile") if compile_only else tempfile.TemporaryDirectory(
     if not compile_only: shutil.copytree(src/'luckperms/libs',r/'mods/luckperms/libs',ignore=shutil.ignore_patterns('*.db'))
     lb=json.loads((java/'BigBangLeaderboards/src/main/resources/bigbangleaderboards.json').read_text())
     lb['excluded']=[uid]
+    if edges:lb['excluded'].append(str(uuid.UUID(bytes=hashlib.md5(b'OfflinePlayer:AsaLua').digest(),version=3)))
     (r/'config/bigbangleaderboards.json').write_text(json.dumps(lb))
     shutil.copyfile(java/'BigBangDungeon/run-vanilla-server/eula.txt',r/'eula.txt')
     (r/'server.properties').write_text('server-ip=127.0.0.1\nserver-port=26180\nonline-mode=false\nenforce-secure-profile=false\nview-distance=3\nsimulation-distance=3\ndifficulty=normal\nlevel-type=minecraft:flat\ngenerate-structures=false\nallow-flight=true\npvp=false\ngamemode=survival\nspawn-protection=0\n')
@@ -41,7 +46,7 @@ with (nullcontext(e/"compile") if compile_only else tempfile.TemporaryDirectory(
                 if n.startswith('META-INF/jars/') and n.endswith('.jar'):z.extract(n,r)
     path=':'.join(map(str,[rt.INTERMEDIARY,*mods,*cp,*r.glob('META-INF/jars/*.jar')]))
 
-    subprocess.run(['javac','-J-Xmx192m','-proc:none','-cp',path,'-d',r/'probe',here/'Lab.java',here/'Cases.java'],check=True)
+    subprocess.run(['javac','-J-Xmx192m','-proc:none','-cp',path,'-d',r/'probe',here/'Lab.java',here/'Cases.java',here/'Edges.java'],check=True)
     if compile_only:sys.exit()
     with zipfile.ZipFile(r/'mods/lab.jar','w') as z:
         z.writestr('fabric.mod.json',json.dumps(dict(schemaVersion=1,id='wingtest',version='1',environment='server',entrypoints=dict(main=['Lab']))))
@@ -54,11 +59,11 @@ with (nullcontext(e/"compile") if compile_only else tempfile.TemporaryDirectory(
         server=subprocess.Popen(['java','-Dbigbangessentials.wings.trialPlayer='+uid,'-Xmx2800m','-XX:ActiveProcessorCount=2','-XX:+UseSerialGC','-Duser.home='+tmp,'-cp',':'.join(cp),'net.fabricmc.loader.impl.launch.knot.KnotServer','nogui'],cwd=r,stdin=subprocess.PIPE,text=True,stdout=log,stderr=subprocess.STDOUT)
         def send(p,msg):
             p.stdin.write(msg+'\n');p.stdin.flush()
-        bot=None
+        other=bot=None
         try:
             rt.wait(e/'server.log','For help, type "help"',0,165,server)
             for c in ['gamerule bigWingFlight true','gamerule doMobSpawning false','gamerule doDaylightCycle false','time set day','setworldspawn 0 -60 0','gamerule spawnRadius 0']:send(server,c)
-            def join():return subprocess.Popen(['node',here/'bot.cjs'],env=dict(os.environ,NODE_PATH=str(java/'BigBangDungeon/local/bots/node_modules')),cwd=r,stdin=subprocess.PIPE,text=True,stdout=out,stderr=subprocess.STDOUT)
+            def join(name='AsaSol'):return subprocess.Popen(['node',here/'bot.cjs',name],env=dict(os.environ,NODE_PATH=str(java/'BigBangDungeon/local/bots/node_modules')),cwd=r,stdin=subprocess.PIPE,text=True,stdout=out,stderr=subprocess.STDOUT)
             # Only the disposable server clock is accelerated. Login and swap checks use the game tick counter.
             send(server,'tick rate 120')
             def act(cmd):
@@ -73,43 +78,74 @@ with (nullcontext(e/"compile") if compile_only else tempfile.TemporaryDirectory(
                 rt.wait(e/'bot.log','SPAWN',n,25,proc)
                 time.sleep(1.5)
                 return proc
-            bot=connect()
-            for cmd in '1 3 5 10 11 8 12 6 7 9 15 xp'.split():act(cmd)
-            for i in [14,6,1,3,5,10,8,11,12,13,7,9,15]:
-                act(f'/asas equipar wing_{i:02d}')
-                act('swap')
-                time.sleep(12)
-                act('guard')
-                act(str(i))
-                act('xp' if i==15 else 'after')
-            for i in [15,14,6,1,3,5,7,8,9,10,11,12,13]:
-                act(f'/asas equipar wing_{i:02d}')
-                act('selected')
-                send(bot,'exit')
-                time.sleep(1.5)
-                rt.stop(bot)
+            if porto:
+                from porto import exercise
+                exercise(r,e,here,rt,src,Path(sys.argv[sys.argv.index('--porto')+1]).resolve(),path,server,send,"--lane" in sys.argv or "--swim" in sys.argv,"--swim" in sys.argv)
+            else:
                 bot=connect()
-                act('/asas')
-                act('restoring')
-                time.sleep(11)
-                act('guard')
-                act('event')
-                time.sleep(1)
+            if edges:
+                send(server,'tick rate 60')
+                send(server,'difficulty peaceful')
+                send(server,'gamerule doMobSpawning true')
+                send(server,'time set noon')
+                if encounters:
+                    act('/asas equipar wing_13')
+                    time.sleep(24)
+                    act('throw')
+                    time.sleep(10)
+                    act('afterthrow')
+                    act('/asas equipar wing_15')
+                    time.sleep(15)
+                    act('battle')
+                    time.sleep(40)
+                    act('afterbattle')
+                else:
+                    act('/asas equipar wing_14')
+                    time.sleep(22)
+                    act('revoke')
+                    act('check')
+                    other=join('AsaLua')
+                    time.sleep(4)
+                    act('foreign')
+                    time.sleep(2)
+            elif not porto:
+                for cmd in '1 3 5 10 11 8 12 6 7 9 15 xp'.split():act(cmd)
+                for i in [14,6,1,3,5,10,8,11,12,13,7,9,15]:
+                    act(f'/asas equipar wing_{i:02d}')
+                    act('swap')
+                    time.sleep(12)
+                    act('guard')
+                    act(str(i))
+                    act('xp' if i==15 else 'after')
+                for i in [15,14,6,1,3,5,7,8,9,10,11,12,13]:
+                    act(f'/asas equipar wing_{i:02d}')
+                    act('selected')
+                    send(bot,'exit')
+                    time.sleep(1.5)
+                    rt.stop(bot)
+                    bot=connect()
+                    act('/asas')
+                    act('restoring')
+                    time.sleep(11)
+                    act('guard')
+                    act('event')
+                    time.sleep(1)
+                    act('/asas desativar')
+                    act('disabled')
+                act('/asas equipar wing_08')
+                time.sleep(6)
+                act('8')
+                act('8')
+                act('/asas equipar wing_14')
+                time.sleep(6)
+                act('shared')
+                time.sleep(5)
+                act('recovered')
                 act('/asas desativar')
-                act('disabled')
-            act('/asas equipar wing_08')
-            time.sleep(6)
-            act('8')
-            act('8')
-            act('/asas equipar wing_14')
-            time.sleep(6)
-            act('shared')
-            time.sleep(5)
-            act('recovered')
-            act('/asas desativar')
-            act('end')
+                act('end')
         finally:
+            if other:rt.stop(other)
             if bot:rt.stop(bot)
             rt.stop(server,'stop')
 
-subprocess.run([sys.executable,here/"verify.py",e/"server.log"],check=True)
+if not (edges or porto):subprocess.run([sys.executable,here/"verify.py",e/"server.log"],check=True)

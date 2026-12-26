@@ -8,6 +8,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 
 public class Lab implements ModInitializer {
   public void onInitialize() {
+    boolean edges = Files.exists(Path.of("edge-probe"));
+    if (edges) Edges.monitor();
     ServerLifecycleEvents.SERVER_STARTED.register(s -> {
       if (!Files.exists(Path.of("private-lab"))
           || GemsApi.salesEnabled()
@@ -35,7 +37,8 @@ public class Lab implements ModInitializer {
         String cmd = Files.readString(file).strip();
         Files.delete(file);
         var p = s.method_3760().method_14571().getFirst();
-        Cases.run(p, cmd);
+        if (edges) Edges.run(p, cmd);
+        else Cases.run(p, cmd);
       } catch (Throwable e) {
         e.printStackTrace();
       }

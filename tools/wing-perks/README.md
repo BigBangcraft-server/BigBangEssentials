@@ -70,3 +70,14 @@ LAB deve conter runtime/classpath.txt com caminhos relativos a runtime e .fabric
 - AttributeTest usa classes Minecraft mapeadas e bootstrap local, sem mundo. Executar com -ea e o classpath de desenvolvimento 1.21.1. Confere +5% sem acúmulo e retirada em caminhada e mineração. WingServerEffects também calcula os valores de cura e queda. WingTrialTest exercita o adaptador Fabric com atributos reais, servidor, jogador, zonas, recibos e seleção simulados. Não comprova a aplicação dos mixins em uma partida.
 - Falta integrar a coleta autoritativa dos vetos, a transação durável de cursor e o despacho por evento. Consumir o cursor uma única vez por UUID e sequência monotônica, inclusive em reconexão e migração. A gravação de teste não equivale a persistência de produção. Para itens, exigir idempotência por transação e inventário disponível. Validar com dois jogadores, cliente antigo, arena e fronteiras reais, desconexão, respawn, revogação, PvP e janela de cura. Não habilitar parcialmente um modelo sem homologar.
 - Base da Vitrine já integrada. Este incremento modifica somente o Essentials. Reversão sem migração pelo JAR anterior.
+
+## Complemento de homologação de 26/12/2026
+
+O ensaio do cliente requer o JAR Porto com SHA-256 7e88f4b3e988fff8ffc15849076e6d9821024417c09f613cd88352f90aa593b5. O servidor e o cliente usam diretórios descartáveis e o launcher local em rede privada. Cada execução de game/run.py recebe diretório de evidência novo, JAR do Addons servidor e JAR do Essentials antes das opções abaixo. Usar o mesmo lock exclusivo e codex-minecraft com unshare -Urn nos ensaios, sem outro laboratório em paralelo.
+
+- --edges usa duas contas de protocolo, revoga o recibo SQLite de 14, testa o veto de impacto num alvo privado controlado e envia dois resultados para o ranking do laboratório.
+- --encounters usa a conta de protocolo contra Pokémon naturais. O resultado por projétil livre pode não ocorrer. O auxiliar escolhe movimentos de batalha com a IA do Cobblemon. Nenhuma vitória é forçada.
+- --porto JAR usa o cliente em Xvfb em duas conexões e registra a seleção e os atributos. Com --lane, dirige o impacto de uma bola consumida em um alvo natural e observa o sorteio do Cobblemon. Com --swim executa apenas as duas travessias da piscina. O observador mantém as teclas de avanço e corrida pressionadas.
+- game/verify_edges.py recebe o diretório pai de peaceful, encounters, porto, lane e swim1663, respectivamente revogação, vitória, reconexão, captura e movimento. Compara os últimos 40 registros contínuos de natação de cada percurso. Os registros originais de versões diferentes são complementares e não certificam o inventário integral do servidor.
+
+O 1663 suspende os efeitos na entrada na água e conserva a espera já cumprida de Maré de Coral por até 40 ticks de transição. Ainda exige natação, corrida, nova prova de compra, mesma asa ativa e todos os vetos atuais antes de aplicar. A transição mais longa volta à espera normal.

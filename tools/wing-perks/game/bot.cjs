@@ -7,7 +7,7 @@ const customPackets = { '1.21': { play: { toClient: { types: {
         { name: 'raw', type: 'restBuffer' }
     ]]
 } } } } }
-const b=require('mineflayer').createBot({username:'AsaSol',host:'127.0.0.1',port:26180,version:'1.21.1',auth:'offline',viewDistance:'tiny',customPackets})
+const b=require('mineflayer').createBot({username:process.argv[2]==='AsaLua'?'AsaLua':'AsaSol',host:'127.0.0.1',port:26180,version:'1.21.1',auth:'offline',viewDistance:'tiny',customPackets})
 b.on('kicked',msg=>console.log('kick',JSON.stringify(msg)))
 b.on('messagestr',m=>console.log('message',m))
 b._client.on('custom_payload',p=>{if(p.channel.includes('wing')) console.log('WINGS',p.data.toString('hex'))})
