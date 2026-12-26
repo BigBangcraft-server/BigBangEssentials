@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Expire individual wing trial proofs within four game ticks or 200 ms from request dispatch and reject foreign Poké Ball impacts on private wild Pokémon. No activation change.
+
 - Record the private Fabric integration checks for Jade and Eclipse and provide a two-wing trial filter. No runtime or sales change.
 
 - Allow isolated wing trials to narrow the eligible models with trialWings. Existing entitlement, activity, ranking and sales checks still apply.

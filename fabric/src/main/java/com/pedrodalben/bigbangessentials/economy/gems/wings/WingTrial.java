@@ -23,7 +23,10 @@ public final class WingTrial {
     private final WingServerEffects effects;
     private final WingBenefits policy;
     private Cursor cursor;
-    private long safeAfter, refreshAt, validUntil;
+    private static final long PROOF_TICKS = 4;
+    private static final long PROOF_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
+    private long safeAfter, refreshAt, validUntil, proofStart, request;
+    private boolean pending;
     private Set<String> rights = Set.of();
     private String previous = "";
     private final WingActions actions = new WingActions();
@@ -157,16 +160,50 @@ public final class WingTrial {
         clear(player);
     }
 
+    // Age from dispatch, never from the callback. Only one trial UUID can poll.
+    private boolean fresh(long deadline, long start) {
+        return tick() < deadline && System.nanoTime() - start < PROOF_NANOS;
+    }
+
+    private void forgetProof() {
+        if (rights.contains(previous)) {
+            revision++;
+            readyTick = -2;
+            actions.reset();
+            clear(player);
+            if (cobble) WingCobble.remove(player);
+        }
+        rights = Set.of();
+        validUntil = 0;
+    }
+
     private void refresh() {
-        refreshAt = tick() + 200;
-        long expiry = refreshAt;
-        GemsApi.wingsAsync(player.getUUID()).orTimeout(3, TimeUnit.SECONDS)
-                .whenComplete((result, failure) -> player.server.execute(() -> {
-                    if (live.get(player) != this || expiry != refreshAt || tick() >= expiry) return;
-                    rights = failure == null && result != null ? Set.copyOf(result) : Set.of();
-                    validUntil = expiry + 60; // Keep existing proof only through the next bounded refresh.
-                    if (!rights.contains(previous)) clear(player);
-                }));
+        if (pending) return;
+        long token = ++request;
+        long sent = tick(), start = System.nanoTime();
+        long deadline = sent + PROOF_TICKS;
+        pending = true;
+        try {
+            GemsApi.wingsAsync(player.getUUID()).orTimeout(200, TimeUnit.MILLISECONDS)
+                    .whenComplete((result, failure) -> player.server.execute(() -> {
+                        if (live.get(player) != this || request != token) return;
+                        pending = false;
+                        if (failure != null || result == null || !fresh(deadline,start)
+                                || !result.contains(previous)) {
+                            forgetProof();
+                            refreshAt = tick() + 20;
+                            return;
+                        }
+                        rights = Set.copyOf(result);
+                        validUntil = deadline;
+                        proofStart = start;
+                        refreshAt = sent + 2;
+                    }));
+        } catch (RuntimeException failure) {
+            pending = false;
+            forgetProof();
+            refreshAt = tick() + 20;
+        }
     }
 
     private Session session() { return session(false); }
@@ -179,7 +216,7 @@ public final class WingTrial {
                     || !Regions.openForWingLab(player)) return null;
             String wing = effects.selected(player);
             if (wing.isEmpty() || !wing.equals(previous) || tick() < safeAfter
-                    || tick() >= validUntil || !rights.contains(wing)) return null;
+                    || !fresh(validUntil,proofStart) || !rights.contains(wing)) return null;
             // benefitCandidateV1 rechecks live identity, survival, channel, BattleRegistry,
             // ActivityGates and FlightZones. Remaining conditions are enforced above.
             return new Session(player.getUUID(),tick(),wing,rights,Set.of(Check.ACTIVE,Check.SURVIVAL,
@@ -230,6 +267,8 @@ public final class WingTrial {
             if (cobble && !wing.isEmpty() && !wing.equals("wing_15")) WingCobble.cancelVictory(player);
             if (!wing.equals(previous)) {
                 revision++;
+                request++;
+                pending = false;
                 previous = wing;
                 rights = Set.of();
                 validUntil = 0;
@@ -237,6 +276,7 @@ public final class WingTrial {
                 interrupt();
             }
             if (wing.isEmpty() || CombatTracker.isInCombat(player)) { interrupt(); return; }
+            if (!rights.isEmpty() && !fresh(validUntil,proofStart)) forgetProof();
             if (tick() >= refreshAt) refresh();
             Session session = session();
             if (session == null) { clear(player); actions.reset(); return; }

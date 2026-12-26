@@ -55,3 +55,13 @@ abstract class PrivateBattle {
         if (NaturalIsolation.restricted((Entity)(Object)this, viewer)) result.setReturnValue(false);
     }
 }
+
+// Also protect Cobblemon hits dispatched independently of the vanilla ray trace.
+@Mixin(value = com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity.class, remap = false)
+abstract class PrivateBall {
+    @Inject(method = {"method_7454", "onHitEntity"}, at = @At("HEAD"), cancellable = true)
+    private void privateCapture(net.minecraft.world.phys.EntityHitResult hit, CallbackInfo callback) {
+        if (NaturalIsolation.restricted(hit.getEntity(), ((Projectile)(Object)this).getOwner()))
+            callback.cancel();
+    }
+}

@@ -150,6 +150,77 @@ class WingTrialTest {
         } finally { WingTrial.remove(p); }
     }
 
+    @Test void receiptDeadlineAndLateRead() throws Exception {
+        var server = mock(MinecraftServer.class);
+        var p = mock(ServerPlayer.class);
+        var field = ServerPlayer.class.getDeclaredField("server");
+        field.setAccessible(true);
+        field.set(p, server);
+        var id = UUID.randomUUID();
+        when(p.getUUID()).thenReturn(id);
+        when(server.isSameThread()).thenReturn(true);
+        when(server.getPlayerCount()).thenReturn(1);
+        doAnswer(call -> { ((Runnable)call.getArgument(0)).run(); return null; }).when(server).execute(any(Runnable.class));
+        when(p.onGround()).thenReturn(true);
+        var walk = new AttributeInstance(Attributes.MOVEMENT_SPEED, a -> {});
+        var mine = new AttributeInstance(Attributes.BLOCK_BREAK_SPEED, a -> {});
+        when(p.getAttribute(Attributes.MOVEMENT_SPEED)).thenReturn(walk);
+        when(p.getAttribute(Attributes.BLOCK_BREAK_SPEED)).thenReturn(mine);
+        var tool = mock(ItemStack.class);
+        when(tool.is(net.minecraft.tags.ItemTags.PICKAXES)).thenReturn(true);
+        when(p.getMainHandItem()).thenReturn(tool);
+        double base = walk.getValue();
+        var config = new Properties();
+        try (var stream = getClass().getResourceAsStream("/wing-lab.properties")) { config.load(stream); }
+        config.setProperty("simulation","true");
+        var policy = new WingBenefits(config);
+        var effects = new WingServerEffects(WingTrialTest.class.getMethod("candidate",ServerPlayer.class));
+        try (var api = mockStatic(GemsApi.class); var regions = mockStatic(Regions.class)) {
+            regions.when(() -> Regions.openForWingLab(p)).thenReturn(true);
+            var owned = Set.of("wing_01","wing_05","wing_06","wing_14");
+            api.when(() -> GemsApi.wingsAsync(id)).thenReturn(CompletableFuture.completedFuture(owned));
+            selected = "wing_14";
+            var trial = WingTrial.join(p,effects,policy);
+            trial.update();
+            assertEquals(base,walk.getValue());
+            when(server.getTickCount()).thenReturn(1201);
+            trial.update();
+            trial.update();
+            assertEquals(base*1.05,walk.getValue(),1e-8);
+            assertEquals(1,walk.getModifiers().size());
+            var delayed = new CompletableFuture<Set<String>>();
+            api.when(() -> GemsApi.wingsAsync(id)).thenReturn(delayed);
+            when(server.getTickCount()).thenReturn(1203);
+            trial.update();
+            assertTrue(WingTrial.eligible(p,selected));
+            when(server.getTickCount()).thenReturn(1205);
+            assertFalse(WingTrial.eligible(p,selected));
+            trial.update();
+            assertEquals(base,walk.getValue());
+            when(server.getTickCount()).thenReturn(1207);
+            delayed.complete(owned);
+            assertFalse(WingTrial.eligible(p,selected));
+            api.when(() -> GemsApi.wingsAsync(id)).thenReturn(CompletableFuture.completedFuture(owned));
+            when(server.getTickCount()).thenReturn(1228);
+            trial.update();
+            assertTrue(WingTrial.eligible(p,selected));
+            var proofStart = WingTrial.class.getDeclaredField("proofStart");
+            proofStart.setAccessible(true);
+            proofStart.setLong(trial,System.nanoTime()-201_000_000L);
+            assertFalse(WingTrial.eligible(p,selected));
+            trial.update();
+            assertEquals(base,walk.getValue());
+            when(server.getTickCount()).thenReturn(1230);
+            trial.update();
+            assertTrue(WingTrial.eligible(p,selected));
+            api.when(() -> GemsApi.wingsAsync(id)).thenReturn(CompletableFuture.completedFuture(Set.of()));
+            when(server.getTickCount()).thenReturn(1232);
+            trial.update();
+            assertFalse(WingTrial.eligible(p,selected));
+            assertEquals(base,walk.getValue());
+        } finally { WingTrial.remove(p); }
+    }
+
     @Test void sessionAndEffects() throws Exception {
         var server = mock(MinecraftServer.class);
         var p = mock(ServerPlayer.class);
