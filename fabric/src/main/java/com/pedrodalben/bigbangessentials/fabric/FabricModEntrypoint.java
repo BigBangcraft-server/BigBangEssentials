@@ -24,6 +24,7 @@ public class FabricModEntrypoint implements ModInitializer {
 
         if (FabricLoader.getInstance().isModLoaded("bigminecraftaddons")) {
             var channel = ResourceLocation.fromNamespaceAndPath("bigminecraftaddons", "wings/state_v1");
+            GemShopMenu.installPresentation(GemPresentation::adapt);
             GemShopMenu.installWingSupport(player -> player.connection != null
                     && player.connection.isAcceptingMessages() && ServerPlayNetworking.canSend(player, channel));
         }

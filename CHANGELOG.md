@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Staging only. Trainer storefront for 15 paid wings, personal Safari boosters and combo receipts. Preserves the TAB fix. The 15 wing benefits are disabled. Head, bag and four effect slots are reserved pending authorization and pricing. Pix is preview-only and booster purchases default to disabled. The retired Andorinha grants no flight.
+
 - Fabric 1.21.1. Send ranked TAB names and VIP suffixes through the vanilla display-name packet, refresh LuckPerms metadata and sort by scoreboard team without removing player entries.
 
 - Fabric 1.21.1. The shop separates inventory sales from categories. Players can select types across pages, review the total and cancel or confirm. Changed offers and inventory contents clear the selection.
