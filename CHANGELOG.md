@@ -4,7 +4,7 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
-- Stage 23 permanent head models with an optional server-side skill bonus. Both receipt backends require exactly 15 gems for a known head ID. Expanded preview, sales and bonuses remain off. Salvage and Smelting have no independent XP balance and stay excluded.
+- Stage 23 permanent head models with an optional server-side skill bonus. Both receipt backends require exactly 15 gems for a known head ID. Expanded preview, sales and bonuses remain off. Salvage and Smelting are excluded from classic XP. A separate opt-in practice rate is available only for their own local practice balances.
 
 - Fabric staging only. Disabled backpack storage ties each paid 25-gem wardrobe bag to 54 player-bound slots. Includes stable /mochila numbering, activity checks and single-file inventory transfers. See [storage checks](docs/mochila-storage.md).
 

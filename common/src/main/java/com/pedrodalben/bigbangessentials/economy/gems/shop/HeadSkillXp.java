@@ -55,8 +55,18 @@ public final class HeadSkillXp {
     }
 
     public static int percent(UUID player, String skill) {
+        return skill == null || DERIVED.contains(skill) ? 0 : verifiedRate(player, skill);
+    }
+
+    /** Local practice only. Never forward this value to the classic XP or parent split. */
+    public static int practicePercent(UUID player, String skill) {
+        if (skill == null || !DERIVED.contains(skill) || !Boolean.getBoolean("bigbangskills.headPractice.enabled")) return 0;
+        return verifiedRate(player, skill);
+    }
+
+    private static int verifiedRate(UUID player, String skill) {
         try {
-            if (player == null || skill == null || DERIVED.contains(skill)
+            if (player == null
                     || !Boolean.getBoolean(CONFIG + "preview23") || !Boolean.getBoolean(CONFIG + "enabled")) return 0;
             String head = verified.apply(player);
             if (head == null || !skill.equals(SKILLS.get(head))) return 0;
