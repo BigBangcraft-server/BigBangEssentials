@@ -64,13 +64,16 @@ class GemPixMenuTest {
             GemPixMenu.installSandbox(new GemPixMenu.Context(pix,Runnable::run));
             GemPixMenu.open(player,"p1",50,990);
             var menu=assertInstanceOf(GemPixMenu.class,player.containerMenu);
-            assertTrue(menu.getSlot(15).getItem().getHoverName().getString().contains("R$ 9,90"));
-            menu.clicked(15,0,ClickType.PICKUP,mock(ServerPlayer.class));
+            assertTrue(menu.getSlot(21).getItem().getHoverName().getString().contains("R$ 9,90"));
+            menu.clicked(21,0,ClickType.PICKUP,mock(ServerPlayer.class));
             assertNull(pix.latest(id));
-            menu.clicked(15,0,ClickType.PICKUP,player);
+            menu.clicked(21,0,ClickType.PICKUP,player);
             assertNotNull(pix.latest(id));
             assertEquals("PENDING",pix.latest(id).state());
             assertTrue(menu.getSlot(13).getItem().getHoverName().getString().contains("Pix privado"));
+            assertTrue(menu.getSlot(22).getItem().isEmpty(), "history requires its own permission");
+            menu.clicked(21,0,ClickType.PICKUP,player);
+            assertEquals("PENDING",pix.latest(id).state(), "duplicate confirmation must not cancel");
             menu.clicked(13,0,ClickType.PICKUP,player);
             verify(player.connection).send(any(ClientboundMapItemDataPacket.class));
         } finally {

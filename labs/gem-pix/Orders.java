@@ -29,12 +29,12 @@ final class Orders {
         if (id == null || !id.matches("(?i)ORD[a-z0-9]{1,64}") || request == null
                 || !request.matches("[a-zA-Z0-9-]{1,128}") || signature == null || signature.length()>128) return false;
         var parts = new HashMap<String,String>();
-        for (String item : signature.split(",")) {
+        for (String item : signature.split(",",-1)) {
             String[] kv = item.trim().split("=",2);
             if (kv.length!=2 || parts.put(kv[0],kv[1])!=null) return false;
         }
         String ts = parts.getOrDefault("ts",""), hash = parts.getOrDefault("v1","");
-        if (!ts.matches("[0-9]{10}([0-9]{3})?") || !hash.matches("[a-fA-F0-9]{64}")) return false;
+        if (parts.size()!=2 || !ts.matches("[0-9]{10}([0-9]{3})?") || !hash.matches("[a-fA-F0-9]{64}")) return false;
         long seconds=Long.parseLong(ts)/(ts.length()==13 ? 1000 : 1);
         if (Math.abs(now-seconds)>300) return false;
         Mac mac = Mac.getInstance("HmacSHA256");
@@ -45,7 +45,7 @@ final class Orders {
 
     static final class Mismatch extends Exception {}
     private static void check(boolean ok) throws Mismatch { if (!ok) throw new Mismatch(); }
-    private static String field(JsonObject json, String key) { return json.get(key).getAsString(); }
+    private static String field(JsonObject json, String key) { return json.getAsJsonPrimitive(key).getAsString(); }
     private static int cents(JsonObject json, String key) {
         return new BigDecimal(field(json,key)).movePointRight(2).intValueExact();
     }

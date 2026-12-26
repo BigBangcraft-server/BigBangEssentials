@@ -57,11 +57,12 @@ class GemPixMysqlTest {
             db.initialize();
             assertTrue(db.isReady());
             assertEquals(DatabaseType.MYSQL,db.getType());
+            GemPixLab.requireLab(db,config.getParent());
             var wallet=new DatabaseGemsService(db,gems);
             String last;
             var credits=new ArrayList<GemCreditRequest>();
             var ledger=GemPixMenu.wallet(wallet);
-            try(var pix=new Pix(DriverManager.getConnection(journal),orders,req->{credits.add(req);return ledger.credit(req);},CLOCK,new StringReader(table));
+            try(var pix=new Pix(DriverManager.getConnection(journal),orders,req->{var tx=ledger.credit(req);credits.add(req);return tx;},CLOCK,new StringReader(table));
                 var server=new Webhook(0,(id,req,sig)->{
                     try { return CompletableFuture.completedFuture(pix.webhook(id,req,sig)); }
                     catch(Exception e) { return CompletableFuture.failedFuture(e); }
@@ -71,6 +72,12 @@ class GemPixMysqlTest {
                 var canceled=pix.confirm(owner,UUID.randomUUID(),pix.packs.getFirst()).ticket();
                 assertEquals("CLOSED",pix.refresh(owner,canceled.id(),true).ticket().state());
                 int total=0;
+                db.getExecutor().transaction(c->{
+                    try(var stmt=c.createStatement()) {
+                        stmt.execute("CREATE TRIGGER pix_fail BEFORE UPDATE ON bbe_gem_accounts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback fixture'");
+                    }
+                    return true;
+                }).join();
                 for (var pack:pix.packs) {
                     var screen=pix.confirm(owner,UUID.randomUUID(),pack);
                     assertEquals(16384,Qr.colors(screen.qr()).length);
@@ -85,6 +92,16 @@ class GemPixMysqlTest {
                     Orders.payment(mock.orders.get(id)).addProperty("date_approved",CLOCK.instant().toString());
                     if(total==0) assertEquals(401,send(server,id,"ts=1800000000,v1=bad"));
                     assertEquals(total,wallet.getBalance(owner).totalBalance());
+                    if(total==0) {
+                        assertEquals(503,send(server,id,signature));
+                        assertEquals("CREDITING",pix.latest(owner).state());
+                        assertEquals(0,wallet.getBalance(owner).totalBalance());
+                        assertTrue(wallet.getHistory(owner,1,50).isEmpty());
+                        db.getExecutor().transaction(c->{
+                            try(var stmt=c.createStatement()) { stmt.execute("DROP TRIGGER pix_fail"); }
+                            return true;
+                        }).join();
+                    }
                     assertEquals(200,send(server,id,signature));
                     assertTrue(pix.webhook(id,"test",signature));
                     total+=pack.gems();
@@ -100,7 +117,7 @@ class GemPixMysqlTest {
                     var rows=statement.executeQuery("SELECT count(*),sum(deliveries) FROM notifications")) {
                     assertTrue(rows.next());
                     assertEquals(5,rows.getInt(1));
-                    assertEquals(11,rows.getInt(2));
+                    assertEquals(12,rows.getInt(2));
                 }
             }
             db.shutdown();
@@ -132,6 +149,43 @@ class GemPixMysqlTest {
                     && row.balanceBefore()-row.balanceAfter()==50 && row.purpose().equals("wing_01")));
                 assertTrue(rows.stream().anyMatch(row->row.transactionId().toString().equals(receipt)));
                 assertTrue(restarted.getHistory(UUID.randomUUID(),1,50).isEmpty());
+            }
+            var fresh=UUID.randomUUID();
+            var firstCredit=new GemCreditRequest(fresh,50,"pix_sandbox","gem_pack",null,
+                "pix:"+UUID.randomUUID(),"PAYFIXTURE",Map.of("sku","p1"));
+            try(var tasks=Executors.newFixedThreadPool(4)) {
+                var gate=new CountDownLatch(1);
+                List<Future<UUID>> attempts=new ArrayList<>();
+                for(int i=0;i<12;i++) attempts.add(tasks.submit(()->{
+                    gate.await();
+                    return GemPixMenu.wallet(restarted).credit(firstCredit);
+                }));
+                gate.countDown();
+                var receipts=new HashSet<UUID>();
+                for(var result:attempts) receipts.add(result.get(15,TimeUnit.SECONDS));
+                assertEquals(1,receipts.size());
+            }
+            var conflict=new GemCreditRequest(fresh,110,"pix_sandbox","gem_pack",null,
+                firstCredit.idempotencyKey(),"PAYFIXTURE",Map.of("sku","p2"));
+            assertThrows(Pix.CreditRefused.class,()->GemPixMenu.wallet(restarted).credit(conflict));
+            assertEquals(50,restarted.getBalance(fresh).totalBalance());
+            assertEquals(1,restarted.getHistory(fresh,1,50).size());
+
+            var capped=new GemConfig();
+            capped.balances.startingBalance=0;
+            capped.balances.maxBalance=49;
+            var small=new DatabaseGemsService(db,capped);
+            var buyer=UUID.randomUUID();
+            try(var pix=new Pix(DriverManager.getConnection("jdbc:sqlite::memory:"),orders,GemPixMenu.wallet(small),
+                    CLOCK,new StringReader(table))) {
+                var t=pix.confirm(buyer,UUID.randomUUID(),pix.packs.getFirst()).ticket();
+                var json=mock.orders.get(t.order());
+                Smoke.approve(json);
+                Orders.payment(json).addProperty("date_approved",CLOCK.instant().toString());
+                assertEquals("REVIEW",pix.refresh(buyer,t.id(),false).ticket().state());
+                assertEquals(0,pix.reconcile());
+                assertEquals(0,small.getBalance(buyer).totalBalance());
+                assertEquals(1,small.getHistory(buyer,1,50).size());
             }
             if(System.getenv("PIX_LAB_SANDBOX_ENV")!=null)
                 sandbox(restarted,table,Path.of(System.getenv("PIX_LAB_SANDBOX_ENV")));

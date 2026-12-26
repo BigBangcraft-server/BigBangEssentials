@@ -97,6 +97,14 @@ final class Smoke implements Orders.Transport {
         int dark=0;
         for (byte b:pixels) if (b==119) dark++;
         assert dark>1000 && dark<10000;
+        var unverified=new Orders((method,path,key,body)->{
+            if (!path.equals("/users/me") || !method.equals("GET")) throw new AssertionError();
+            return JsonParser.parseString("""
+                {"id":123,"site_id":"MLB","tags":[]}
+                """).getAsJsonObject();
+        },"123",FIXTURE);
+        try { unverified.create(null); throw new AssertionError(); }
+        catch(Orders.Mismatch expected) {}
         var intent=UUID.randomUUID();
         String id;
         try (var pix=open()) {
@@ -128,6 +136,18 @@ final class Smoke implements Orders.Transport {
             }
             approve(orders.get(id));
             assert !pix.webhook(id,"bad",sign(id)) && balance==0;
+            var verifier=new Orders(this,"123",FIXTURE);
+            assert !verifier.authentic(id,"test",sign(id),NOW-301);
+            assert !verifier.authentic(id,"test",sign(id),NOW+301);
+            assert !verifier.authentic(id+"x","test",sign(id),NOW);
+            assert !verifier.authentic(id,"test",sign(id)+",ts="+NOW,NOW);
+            assert !verifier.authentic(id,"test",sign(id)+",",NOW);
+            assert !verifier.authentic(id,"test",sign(id)+",extra=1",NOW);
+            assert verifier.authentic(id.toLowerCase(Locale.ROOT),"test",sign(id),NOW);
+            try { pix.confirm(UUID.randomUUID(),intent,pack); throw new AssertionError(); }
+            catch(SecurityException expected) {}
+            try { pix.confirm(user,intent,new Pix.Pack("p1",500,990)); throw new AssertionError(); }
+            catch(IllegalArgumentException expected) {}
         }
         config=config.replace("50,990","51,999");
         now+=2;
@@ -142,13 +162,18 @@ final class Smoke implements Orders.Transport {
             payment(orders.get(id)).addProperty("status","partially_refunded");
             assert pix.webhook(id,"test",sign(id)) && pix.latest(user).state().equals("REVERSAL");
             var pack=pix.packs.getLast();
-            for (var key:List.of("currency","external_reference","user_id","total_paid_amount","live_mode","id","payment","amount","late")) {
+            for (var key:List.of("currency","external_reference","user_id","total_paid_amount","live_mode","id","payment","amount","late","array","refunded","detail","method","paymentCurrency")) {
                 UUID buyer=UUID.randomUUID();
                 var t=pix.confirm(buyer,UUID.randomUUID(),pack).ticket();
                 var j=orders.get(t.order());
                 approve(j);
                 payment(j).addProperty("date_approved",Instant.ofEpochSecond(now).toString());
                 switch(key) {
+                    case "array" -> j.add("currency",JsonParser.parseString("[\"BRL\"]"));
+                    case "refunded" -> payment(j).addProperty("refunded_amount","0.01");
+                    case "detail" -> payment(j).addProperty("status_detail","pending");
+                    case "method" -> payment(j).getAsJsonObject("payment_method").addProperty("id","card");
+                    case "paymentCurrency" -> payment(j).addProperty("currency_id","USD");
                     case "payment" -> payment(j).addProperty("id","PAY000");
                     case "amount" -> payment(j).addProperty("amount","149.901");
                     case "late" -> payment(j).addProperty("date_approved",Instant.ofEpochSecond(now+901).toString());
@@ -167,7 +192,7 @@ final class Smoke implements Orders.Transport {
             assert expired.qr()==null && expired.ticket().state().equals("EXPIRED") && balance==50;
             }
         }
-        System.out.println("PASS HTTP signed/invalid, create retry (2 POST/1 order), QR, SQLite restart, timeout, duplicate, ownership, reprice, webhook, replay, reversal, 9 mismatches, cancel, expiry");
+        System.out.println("PASS HTTP signed/invalid, create retry (2 POST/1 order), QR, SQLite restart, timeout, duplicate, ownership, reprice, webhook, replay, reversal, 14 mismatches, cancel, expiry");
     }
 
     public static void main(String[] args) throws Exception { new Smoke(args[0]).run(); }

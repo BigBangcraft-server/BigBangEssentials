@@ -22,7 +22,13 @@ public final class GemPixMenu extends ChestMenu {
     static Pix.Ledger wallet(DatabaseGemsService isolated) {
         return request -> {
             var result=isolated.credit(request);
-            if (!result.success()) throw new IllegalStateException("crédito pendente");
+            if (!result.success()) {
+                // Retrying a persisted refusal under the same key cannot change its outcome.
+                switch (result.failure()) {
+                    case MAX_BALANCE_EXCEEDED, OVERFLOW, IDEMPOTENCY_CONFLICT -> throw new Pix.CreditRefused();
+                    default -> throw new IllegalStateException("crédito pendente");
+                }
+            }
             return result.transactionId();
         };
     }
@@ -85,10 +91,19 @@ public final class GemPixMenu extends ChestMenu {
         }
         int slot=11;
         for (var pack:ctx.pix.packs) button(slot++,Items.EMERALD,pack.label(),()->confirm(ctx,pack));
-        button(22,Items.WRITABLE_BOOK,"Meus pedidos Pix",()->history(ctx,0));
+        historyButton(ctx);
+    }
+
+    private boolean canReadHistory() {
+        return PermissionAPI.hasPermission(owner.getUUID(),"bigbangessentials.gems.history");
+    }
+
+    private void historyButton(Context ctx) {
+        if (canReadHistory()) button(22,Items.WRITABLE_BOOK,"Meus pedidos Pix",()->history(ctx,0));
     }
 
     private void history(Context ctx,int index) {
+        if (!canReadHistory()) return;
         UUID buyer=owner.getUUID();
         receiptIndex=index;
         load(ctx,()->{
@@ -102,7 +117,7 @@ public final class GemPixMenu extends ChestMenu {
             var intent=UUID.randomUUID();
             UUID buyer=owner.getUUID();
             button(11,Items.ARROW,"Voltar",()->catalog(ctx));
-            button(15,Items.LIME_DYE,"Confirmar Pix • "+pack.label(),
+            button(21,Items.LIME_DYE,"Confirmar Pix • "+pack.label(),
                 ()->load(ctx,()->ctx.pix.confirm(buyer,intent,pack)));
             button(4,Items.PAPER,"Simulação • Sem cobrança real",null);
     }
@@ -119,6 +134,10 @@ public final class GemPixMenu extends ChestMenu {
             if (ctx!=context || server.getPlayerList().getPlayer(owner.getUUID())!=owner
                     || owner.containerMenu!=this || !allowed(owner)) return;
             clear();
+            if (receiptIndex>=0 && !canReadHistory()) {
+                owner.closeContainer();
+                return;
+            }
             if (error!=null) button(13,Items.CLOCK,"Verificar pedido novamente",()->open(owner));
             else if (screen==null && receiptIndex>=0) {
                 button(13,Items.BOOK,"Fim dos pedidos",null);
@@ -145,7 +164,7 @@ public final class GemPixMenu extends ChestMenu {
             .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
         var lines=List.<Component>of(
             Component.literal("Pedido #"+t.id().substring(0,12)+" • "+date),
-            Component.literal("Pagamento • "+(t.tx()!=null ? "Confirmado" : status)),
+            Component.literal("Pagamento • "+("DONE".equals(t.state()) ? "Confirmado" : status)),
             Component.literal(t.tx()==null ? "Sem recibo de crédito" : "Crédito #"+t.tx().substring(0,12)),
             Component.literal("Gastos em Loja › Histórico de gemas"));
         getContainer().getItem(4).set(DataComponents.LORE,new net.minecraft.world.item.component.ItemLore(lines));
@@ -155,7 +174,7 @@ public final class GemPixMenu extends ChestMenu {
             if (receiptIndex<10000) button(15,Items.ARROW,"Anterior",()->history(ctx,receiptIndex+1));
             return;
         }
-        button(22,Items.WRITABLE_BOOK,"Meus pedidos Pix",()->history(ctx,0));
+        historyButton(ctx);
         if (Set.of("DONE","CLOSED").contains(t.state())) {
             button(13,Items.EMERALD,"Comprar gemas",()->catalog(ctx));
             return;

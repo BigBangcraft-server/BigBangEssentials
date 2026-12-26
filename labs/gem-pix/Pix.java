@@ -16,6 +16,7 @@ final class Pix implements AutoCloseable {
     record Screen(Ticket ticket, String qr) {
         public String toString() { return ticket.state; }
     }
+    static final class CreditRefused extends Exception {}
     interface Ledger { UUID credit(GemCreditRequest request) throws Exception; }
     private final Connection db;
     private final Orders orders;
@@ -194,7 +195,7 @@ final class Pix implements AutoCloseable {
             if (clock.instant().getEpochSecond()>=t.deadline)
                 return save(t,"EXPIRED",null,null);
             return save(t,r.state(),null,r.qr());
-        } catch (Orders.Mismatch e) {
+        } catch (Orders.Mismatch | CreditRefused e) {
             return save(t,"REVIEW",t.tx,null);
         }
     }
