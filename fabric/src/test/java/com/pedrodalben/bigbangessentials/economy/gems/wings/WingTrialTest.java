@@ -24,6 +24,24 @@ class WingTrialTest {
         net.minecraft.server.Bootstrap.bootStrap();
     }
 
+    @Test void filterOnlyNarrowsLiveSelection() throws Exception {
+        var lookup = WingTrialTest.class.getMethod("candidate",ServerPlayer.class);
+        String ids = "wing_01,wing_03,wing_05,wing_06,wing_07,wing_08,wing_09,wing_10,wing_11,wing_12,wing_13,wing_14,wing_15";
+        var personal = new WingServerEffects(lookup, ids);
+        var none = new WingServerEffects(lookup, "");
+        var original = new WingServerEffects(lookup, null);
+        for (int n = 1; n <= 15; n++) {
+            selected = String.format(Locale.ROOT, "wing_%02d", n);
+            assertEquals(n == 2 || n == 4 ? "" : selected, personal.selected(null));
+            assertEquals("", none.selected(null));
+            assertEquals(selected, original.selected(null));
+        }
+        selected = "";
+        assertEquals("", personal.selected(null));
+        for (String bad : List.of("wing_01,", "wing_00", "wing_16", "wing_01,wing_01", "*"))
+            assertThrows(IllegalArgumentException.class, () -> new WingServerEffects(lookup,bad));
+    }
+
     @Test void rankingRequiresExclusion(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         var file = dir.resolve("ranking.json");
         String id = UUID.randomUUID().toString();

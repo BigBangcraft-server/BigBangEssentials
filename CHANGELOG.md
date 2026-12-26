@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Allow isolated wing trials to narrow the eligible models with trialWings. Existing entitlement, activity, ranking and sales checks still apply.
+
 - Added isolated Fabric game checks for thirteen personal wing effects, receipt-backed reconnects, activity restrictions and leaderboard exclusions. No change to activation or prices.
 
 - Isolate staging receipt and notification queues, check buyer revocations per request and verify the MySQL server certificate. Add a sandbox-only signed redelivery test and offline route checks. No change to the standard mod or VIP.

@@ -3,6 +3,7 @@ package com.pedrodalben.bigbangessentials.economy.gems.wings;
 import com.pedrodalben.bigbangessentials.teleportation.CombatTracker;
 import java.lang.reflect.Method;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -15,6 +16,7 @@ import static com.pedrodalben.bigbangessentials.economy.gems.wings.WingBenefits.
 final class WingServerEffects {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("bigbangessentials", "wing");
     private final Method candidate;
+    private final Set<String> allowed;
 
     WingServerEffects() throws ReflectiveOperationException {
         this(Class.forName("com.pedrodalben.bigminecraftaddons.wings.WingServer")
@@ -22,11 +24,20 @@ final class WingServerEffects {
     }
 
     WingServerEffects(Method method) {
+        this(method, System.getProperty("bigbangessentials.wings.trialWings"));
+    }
+
+    WingServerEffects(Method method, String filter) {
         candidate = method;
+        // An omitted filter preserves existing opt-in labs. Empty means no effects.
+        allowed = filter == null ? null : filter.isEmpty() ? Set.of() : Set.of(filter.split(",", -1));
+        if (allowed != null && allowed.stream().anyMatch(id -> !id.matches("wing_(0[1-9]|1[0-5])")))
+            throw new IllegalArgumentException("Invalid trialWings list");
     }
 
     String selected(ServerPlayer player) throws ReflectiveOperationException {
-        return (String) candidate.invoke(null, player);
+        String id = (String) candidate.invoke(null, player);
+        return id != null && (allowed == null || allowed.contains(id)) ? id : "";
     }
 
     // Caller supplies a fresh receipt snapshot from GemsApi.wingsAsync, current vetoes and event cursor.
@@ -35,7 +46,7 @@ final class WingServerEffects {
                                         Effect effect, Cursor cursor, long now, long sequence) {
         try {
             if (!player.server.isSameThread() || !player.getUUID().equals(session.player())
-                    || CombatTracker.isInCombat(player) || !session.wing().equals(candidate.invoke(null, player)))
+                    || CombatTracker.isInCombat(player) || !session.wing().equals(selected(player)))
                 return Optional.empty();
             return policy.simulate(session, effect, cursor, now, sequence, null);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
