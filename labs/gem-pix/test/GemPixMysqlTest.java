@@ -288,6 +288,10 @@ class GemPixMysqlTest {
         try(var reopened=new Pix(DriverManager.getConnection(journal),api,GemPixMenu.wallet(wallet),clock,new StringReader(table))) {
             assertEquals(receipt,reopened.latest(user).tx());
             assertEquals(0,reopened.reconcile());
+            // REVIEW and REVERSAL retain the receipt and balance without raising a reconciliation error.
+            var reconciled=reopened.latest(user);
+            assertEquals("DONE",reconciled.state(),"settlement changed during reconciliation");
+            assertEquals(receipt,reconciled.tx());
             assertEquals(50,wallet.getBalance(user).totalBalance());
             var history=wallet.getHistory(user,1,50);
             assertEquals(1,history.size());
