@@ -116,3 +116,26 @@ tasks.register('runPokeMarketIntegrationTest') {
         throw new GradleException('Cobblemon runtime integration is BLOCKED: no reproducible GameTest/server runner is configured in this workspace. Use docs/modules/pokemarket/STAGING_UAT.md.')
     }
 }
+
+// Explicit isolated lab only. Never include the synthetic payer or test harness in a release.
+if (providers.gradleProperty('gemPixLab').orNull == 'true') {
+    def lab = rootProject.file('labs/gem-pix')
+    sourceSets.main.java.srcDir(lab)
+    sourceSets.main.java.exclude('Smoke.java', 'SandboxProbe.java', 'test/**', 'fabric/**')
+    sourceSets.test.java.srcDir(new File(lab, 'test'))
+    dependencies {
+        compileOnly 'net.java.dev.jna:jna:5.14.0'
+        testRuntimeOnly 'net.java.dev.jna:jna:5.14.0'
+    }
+    tasks.named('processResources') {
+        from(lab) { include 'packages.properties'; into 'gem-pix-lab' }
+    }
+    tasks.named('jar') { archiveClassifier = 'pix-lab' }
+    tasks.named('test') {
+        systemProperty 'pix.packages', new File(lab,'packages.properties').absolutePath
+        if (System.getenv('PIX_LAB_CONFIG')) {
+            outputs.upToDateWhen { false }
+            outputs.doNotCacheIf('disposable database') { true }
+        }
+    }
+}

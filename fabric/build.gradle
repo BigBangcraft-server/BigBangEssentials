@@ -95,3 +95,18 @@ def ftbMods = providers.gradleProperty('ftbMods')
     }
     dependencies { modCompileOnly files(target) }
 }
+
+// Test-only entrypoint. Do not install in the standard mod or load credentials in normal builds.
+if (providers.gradleProperty('gemPixLab').orNull == 'true') {
+    sourceSets.main.java.srcDir(rootProject.file('labs/gem-pix/fabric'))
+    tasks.named('processResources') {
+        inputs.property 'pixLab', true
+        filesMatching('fabric.mod.json') {
+            filter { String line ->
+                line.replace('"com.pedrodalben.bigbangessentials.fabric.FabricModEntrypoint"',
+                    '"com.pedrodalben.bigbangessentials.fabric.FabricModEntrypoint", "com.pedrodalben.bigbangessentials.economy.gems.pix.PixFabric"')
+            }
+        }
+    }
+    tasks.named('remapJar') { archiveClassifier = 'pix-lab' }
+}

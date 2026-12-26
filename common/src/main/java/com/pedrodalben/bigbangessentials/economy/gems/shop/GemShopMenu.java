@@ -181,7 +181,11 @@ public final class GemShopMenu extends ChestMenu {
         }
 
         private boolean pixAvailable() {
-            return config.checkout() && pixMethod()!=null;
+            if (!config.checkout()) return false;
+            var method=pixMethod();
+            if (method==null) return false;
+            try { return Boolean.TRUE.equals(method.getDeclaringClass().getMethod("available").invoke(null)); }
+            catch (ReflectiveOperationException | LinkageError unavailable) { return false; }
         }
 
         void home(ServerPlayer player) {
@@ -207,11 +211,11 @@ public final class GemShopMenu extends ChestMenu {
                 if (config.packs().isEmpty()) menu.put(22, Items.BARRIER,"Pacotes indisponíveis",GRAY,null);
                 int slot=20;
                 for (var pack : config.packs()) {
-                    menu.put(slot++,Items.DIAMOND,pack.gems()+" gemas • "+pack.price(), GOLD,null,
+                    menu.put(slot++,Items.DIAMOND,pack.gems()+" gemas • "+pack.price(), GOLD,available ? () -> menu.checkout(pack) : null,
                             "Pagamento em reais • Pix","Seu saldo de gemas não será usado",
                             available ? "Simulação • Sem cobrança real" : "Prévia • Compra desativada");
                 }
-                menu.put(40,Items.CLOCK,"Pacotes e status do pedido",AQUA,available ? menu::checkout : null,
+                menu.put(40,Items.CLOCK,"Pacotes e status do pedido",AQUA,available ? () -> menu.checkout(null) : null,
                         available ? "Abrir painel Pix • Sem débito de gemas" : "Painel Pix desativado");
             });
         }
@@ -318,11 +322,13 @@ public final class GemShopMenu extends ChestMenu {
                     String label = "gemshop".equals(tx.source()) ? tx.purpose() : switch (String.valueOf(tx.source())) {
                         case "event" -> "Evento";
                         case "webstore" -> "Loja";
+                        case "pix_sandbox" -> "Pix • Simulação";
                         default -> "Movimentação";
                     };
                     menu.put(slot(i++), Items.PAPER, label + " • " + (delta > 0 ? "+" : "") + delta,
                         delta > 0 ? GREEN : delta < 0 ? GOLD : GRAY, null, DATE.format(Instant.ofEpochMilli(tx.timestamp())),
-                        "Saldo • " + tx.balanceAfter(), "Reservado • " + tx.heldAfter());
+                        "Saldo • " + tx.balanceAfter(), "Reservado • " + tx.heldAfter(),
+                        "Recibo #" + tx.transactionId().toString().substring(0,12));
                 }
                 if (i == 0) menu.put(22, Items.BOOK, "Nenhuma movimentação", GRAY, null);
                 if (page > 1) menu.put(48, Items.ARROW, "Anterior", YELLOW, () -> request(player, null, null, page-1));
@@ -346,11 +352,13 @@ public final class GemShopMenu extends ChestMenu {
         }
     }
 
-    private void checkout() {
+    private void checkout(StoreOffers.Pack quote) {
         try {
             var open=pixMethod();
             if (open!=null && Boolean.getBoolean("bigbangessentials.gems.pixSandbox") && GemsApi.salesEnabled()) {
-                open.invoke(null,owner);
+                if (quote==null) open.invoke(null,owner);
+                else open.getDeclaringClass().getMethod("open",ServerPlayer.class,String.class,int.class,int.class)
+                        .invoke(null,owner,quote.id(),quote.gems(),quote.cents());
                 if (owner.containerMenu!=this) return;
             }
         } catch (ReflectiveOperationException | LinkageError error) {

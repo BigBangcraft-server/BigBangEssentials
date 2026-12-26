@@ -1,0 +1,170 @@
+package com.pedrodalben.bigbangessentials.economy.gems.pix;
+
+import com.pedrodalben.bigbangessentials.database.*;
+import com.pedrodalben.bigbangessentials.economy.gems.api.GemCreditRequest;
+import com.pedrodalben.bigbangessentials.economy.gems.api.GemDebitRequest;
+import com.pedrodalben.bigbangessentials.economy.gems.shop.GemShop;
+import com.pedrodalben.bigbangessentials.economy.gems.config.GemConfig;
+import com.pedrodalben.bigbangessentials.economy.gems.service.DatabaseGemsService;
+import com.pedrodalben.bigbangessentials.util.ResourceUtil;
+import java.io.*;
+import java.net.*;
+import java.net.http.*;
+import java.nio.file.*;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
+import static org.junit.jupiter.api.Assertions.*;
+
+@EnabledIfEnvironmentVariable(named="PIX_LAB_CONFIG",matches=".*/gem-pix-lab-[a-z0-9_]+/database.json")
+class GemPixMysqlTest {
+    @TempDir Path temp;
+    private static final Clock CLOCK=Clock.fixed(Instant.ofEpochSecond(1800000002L),ZoneOffset.UTC);
+    private static final HttpClient HTTP=HttpClient.newHttpClient();
+
+    static int send(Webhook hook,String id,String signature) throws Exception {
+        var uri=URI.create("http://127.0.0.1:"+hook.port()+"/sandbox/gems/orders?type=order&data.id="+id);
+        var req=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).header("x-request-id","test")
+            .header("x-signature",signature).POST(HttpRequest.BodyPublishers.ofString("{\"status\":\"approved\"}")).build();
+        return HTTP.send(req,HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    @Test void checkoutAndReconcile() throws Exception {
+        Path config=Path.of(System.getenv("PIX_LAB_CONFIG"));
+        var cfg=com.google.gson.JsonParser.parseString(Files.readString(config)).getAsJsonObject();
+        assertEquals("MYSQL",cfg.get("type").getAsString());
+        var sql=cfg.getAsJsonObject("mysql");
+        assertEquals("127.0.0.1",sql.get("host").getAsString());
+        assertEquals("pixlab",sql.get("username").getAsString());
+        assertTrue(sql.get("database").getAsString().matches("pix_lab_[a-f0-9]{12}"));
+        var db=DatabaseManager.getInstance();
+        var owner=UUID.randomUUID();
+        var gems=new GemConfig();
+        gems.balances.startingBalance=0;
+        gems.balances.maxBalance=100000;
+        var mock=new Smoke(temp.toString());
+        mock.timeout=false;
+        var orders=new Orders(mock,"123",new byte[32]);
+        var table=Files.readString(Path.of(System.getProperty("pix.packages")));
+        String journal="jdbc:sqlite:"+temp.resolve("orders.db");
+        try (var mocked=Mockito.mockStatic(ResourceUtil.class)) {
+            mocked.when(()->ResourceUtil.getConfigFile("database.json")).thenReturn(config.toFile());
+            db.initialize();
+            assertTrue(db.isReady());
+            assertEquals(DatabaseType.MYSQL,db.getType());
+            var wallet=new DatabaseGemsService(db,gems);
+            String last;
+            var credits=new ArrayList<GemCreditRequest>();
+            var ledger=GemPixMenu.wallet(wallet);
+            try(var pix=new Pix(DriverManager.getConnection(journal),orders,req->{credits.add(req);return ledger.credit(req);},CLOCK,new StringReader(table));
+                var server=new Webhook(0,(id,req,sig)->{
+                    try { return CompletableFuture.completedFuture(pix.webhook(id,req,sig)); }
+                    catch(Exception e) { return CompletableFuture.failedFuture(e); }
+                })) {
+                assertEquals(List.of(50,110,240,520,1100),pix.packs.stream().map(Pix.Pack::gems).toList());
+                assertEquals(List.of(990,1990,3990,7990,14990),pix.packs.stream().map(Pix.Pack::cents).toList());
+                var canceled=pix.confirm(owner,UUID.randomUUID(),pix.packs.getFirst()).ticket();
+                assertEquals("CLOSED",pix.refresh(owner,canceled.id(),true).ticket().state());
+                int total=0;
+                for (var pack:pix.packs) {
+                    var screen=pix.confirm(owner,UUID.randomUUID(),pack);
+                    assertEquals(16384,Qr.colors(screen.qr()).length);
+                    var t=screen.ticket();
+                    String id=t.order(),signature=Smoke.sign(id);
+                    if(total==0) {
+                        assertEquals(400,send(server,id+"&data.id="+id,signature));
+                        assertEquals(200,send(server,id,signature));
+                        assertEquals(0,wallet.getBalance(owner).totalBalance());
+                    }
+                    Smoke.approve(mock.orders.get(id));
+                    Orders.payment(mock.orders.get(id)).addProperty("date_approved",CLOCK.instant().toString());
+                    if(total==0) assertEquals(401,send(server,id,"ts=1800000000,v1=bad"));
+                    assertEquals(total,wallet.getBalance(owner).totalBalance());
+                    assertEquals(200,send(server,id,signature));
+                    assertTrue(pix.webhook(id,"test",signature));
+                    total+=pack.gems();
+                    assertEquals(total,wallet.getBalance(owner).totalBalance());
+                }
+                last=pix.latest(owner).id();
+                assertEquals(last,pix.history(owner,0).id());
+                assertEquals("CLOSED",pix.history(owner,5).state());
+                assertNull(pix.history(UUID.randomUUID(),0));
+                assertNull(pix.history(owner,6));
+                assertEquals(6,mock.orders.size());
+                try(var check=DriverManager.getConnection(journal); var statement=check.createStatement();
+                    var rows=statement.executeQuery("SELECT count(*),sum(deliveries) FROM notifications")) {
+                    assertTrue(rows.next());
+                    assertEquals(5,rows.getInt(1));
+                    assertEquals(11,rows.getInt(2));
+                }
+            }
+            db.shutdown();
+            db.initialize();
+            var restarted=new DatabaseGemsService(db,gems);
+            try(var pix=new Pix(DriverManager.getConnection(journal),orders,GemPixMenu.wallet(restarted),CLOCK,new StringReader(table))) {
+                assertEquals(0,pix.reconcile());
+                assertEquals("DONE",pix.refresh(owner,last,false).ticket().state());
+                assertEquals(2020,restarted.getBalance(owner).totalBalance());
+                assertEquals(5,credits.size());
+                var retry=credits.getLast();
+                var receipt=pix.latest(owner).tx();
+                try(var tasks=Executors.newFixedThreadPool(4)) {
+                    List<Future<UUID>> repeated=new ArrayList<>();
+                    for (int i=0;i<12;i++) repeated.add(tasks.submit(()->GemPixMenu.wallet(restarted).credit(retry)));
+                    for (var result:repeated) assertEquals(receipt,result.get(15,TimeUnit.SECONDS).toString());
+                }
+                assertEquals(2020,restarted.getBalance(owner).totalBalance());
+                assertEquals(5,restarted.getHistory(owner,1,50).size());
+                var debit=new GemDebitRequest(owner,50,"gemshop","wing_01",owner,
+                    GemShop.prefix(owner)+"wing_01",UUID.randomUUID().toString(),Map.of());
+                var spent=restarted.debit(debit);
+                assertTrue(spent.success());
+                assertEquals(spent.transactionId(),restarted.debit(debit).transactionId());
+                assertEquals(1970,restarted.getBalance(owner).totalBalance());
+                var rows=restarted.getHistory(owner,1,50);
+                assertEquals(6,rows.size());
+                assertTrue(rows.stream().anyMatch(row->row.transactionId().equals(spent.transactionId())
+                    && row.balanceBefore()-row.balanceAfter()==50 && row.purpose().equals("wing_01")));
+                assertTrue(rows.stream().anyMatch(row->row.transactionId().toString().equals(receipt)));
+                assertTrue(restarted.getHistory(UUID.randomUUID(),1,50).isEmpty());
+            }
+            if(System.getenv("PIX_LAB_SANDBOX_ENV")!=null)
+                sandbox(restarted,table,Path.of(System.getenv("PIX_LAB_SANDBOX_ENV")));
+        } finally { db.shutdown(); if (db.getConfig()!=null) db.getConfig().enabled=false; }
+    }
+
+    private void sandbox(DatabaseGemsService wallet,String table,Path env) throws Exception {
+        var vars=new HashMap<String,String>();
+        try(var lines=Files.lines(env)) {
+            lines.filter(l->l.matches("MERCADO_PAGO_SANDBOX_(ACCESS_TOKEN|COLLECTOR_ID|WEBHOOK_SECRET)=.*"))
+                .forEach(l->{var pair=l.split("=",2); vars.put(pair[0].substring("MERCADO_PAGO_SANDBOX_".length()),pair[1].trim().replaceAll("^[\"']|[\"']$",""));});
+        }
+        var api=new Orders(new SandboxOrdersHttp(vars.get("ACCESS_TOKEN")),vars.get("COLLECTOR_ID"),
+            vars.get("WEBHOOK_SECRET").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var user=UUID.randomUUID();
+        try(var pix=new Pix(DriverManager.getConnection("jdbc:sqlite:"+temp.resolve("provider.db")),api,
+                GemPixMenu.wallet(wallet),Clock.systemUTC(),new StringReader(table))) {
+            GemPixMenuTest.checkout(pix,user);
+            var result=pix.refresh(user,pix.latest(user).id(),false);
+            if(result.qr()!=null) {
+                assertEquals(16384,Qr.colors(result.qr()).length);
+                assertEquals(0,wallet.getBalance(user).totalBalance());
+                System.out.println("Sandbox QR rendered before credit");
+            }
+            for(int i=0;i<8 && !result.ticket().state().equals("DONE");i++) {
+                Thread.sleep(2000);
+                result=pix.refresh(user,result.ticket().id(),false);
+            }
+            assertEquals("DONE",result.ticket().state());
+            assertEquals(0,pix.reconcile());
+            assertEquals(50,wallet.getBalance(user).totalBalance());
+            assertEquals(1,wallet.getHistory(user,1,50).size());
+            System.out.println("Sandbox Orders to MySQL: one receipt, 50 gems");
+        }
+    }
+}
