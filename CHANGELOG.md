@@ -9,6 +9,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 - Fabric staging only. Disabled backpack storage ties each paid 25-gem wardrobe bag to 54 player-bound slots. Includes stable /mochila numbering, activity checks and single-file inventory transfers. See [storage checks](docs/mochila-storage.md).
 
+- Staging only. Add an opt-in, operator-authorized withdrawal path for permanently revoked backpacks. [Recovery protocol](docs/mochila-recovery.md). No financial operations.
+
 - Keep the swim trial warm during the brief transition from land to active swimming. Suspend the grant until the server confirms the pose, equipment and a new receipt.
 
 - Expire individual wing trial proofs within four game ticks or 200 ms from request dispatch and reject foreign Poké Ball impacts on private wild Pokémon. No activation change.

@@ -68,6 +68,14 @@ public final class Backpacks implements ModInitializer {
                 .then(Commands.argument("numero", IntegerArgumentType.integer(1))
                     .executes(ctx -> request(ctx.getSource().getPlayerOrException(),
                             IntegerArgumentType.getInteger(ctx,"numero"))))));
+        if (Boolean.getBoolean("bigbangessentials.mochila.recovery")) {
+            CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
+                dispatcher.register(Commands.literal("mochila")
+                    .then(Commands.literal("recuperar")
+                        .then(Commands.argument("numero", IntegerArgumentType.integer(1))
+                            .executes(ctx -> recover(ctx.getSource().getPlayerOrException(),
+                                    IntegerArgumentType.getInteger(ctx, "numero")))))));
+        }
         ServerPlayConnectionEvents.DISCONNECT.register((handler,server) -> pending.remove(handler.player.getUUID()));
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (var p : server.getPlayerList().getPlayers()) {
@@ -86,16 +94,45 @@ public final class Backpacks implements ModInitializer {
         return 1;
     }
 
+    private int recover(ServerPlayer p, int number) {
+        if (p.containerMenu != p.inventoryMenu || !guard.safe(p) || pending.containsKey(p.getUUID())) {
+            deny(p);
+            return 0;
+        }
+        verify(p, true, paid -> {
+            int moved = BagRecovery.withdraw(p, number, paid, guard);
+            if (moved == 0) {
+                p.sendSystemMessage(Component.literal("Retirada indisponível. Confira a autorização e os espaços livres."));
+                return;
+            }
+            p.inventoryMenu.sendAllDataToRemote();
+            p.sendSystemMessage(Component.literal("Pilhas retiradas da mochila " + number + ": " + moved + "."));
+        });
+        return 1;
+    }
+
     private interface Action { void run(List<String> paid) throws IOException; }
 
     private void verify(ServerPlayer p, Action action) {
+        verify(p, false, action);
+    }
+
+    private void verify(ServerPlayer p, boolean recovery, Action action) {
         UUID owner = p.getUUID();
         Object token = new Object();
         if (pending.putIfAbsent(owner, token) != null) return;
         var menu = p.containerMenu;
         var level = p.serverLevel();
         long start = System.nanoTime();
-        CompletableFuture.supplyAsync(() -> GemsManager.getInstance().paidBackpacks(owner))
+        CompletableFuture.supplyAsync(() -> {
+            var wallet = GemsManager.getInstance();
+            var paid = wallet.paidBackpacks(owner);
+            if (!recovery) return paid;
+            // Also veto inconsistent positive receipts (e.g. wrong amount).
+            var vetoes = new java.util.ArrayList<>(paid);
+            vetoes.addAll(wallet.entitlements(owner));
+            return List.copyOf(vetoes);
+        })
             .orTimeout(2, TimeUnit.SECONDS).whenComplete((paid, problem) -> p.server.execute(() -> {
                 if (!pending.remove(owner, token) || p.containerMenu != menu || p.hasDisconnected()
                         || p.server.getPlayerList().getPlayer(owner) != p) return;
