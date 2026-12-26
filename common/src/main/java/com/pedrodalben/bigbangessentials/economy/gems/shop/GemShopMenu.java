@@ -44,6 +44,12 @@ public final class GemShopMenu extends ChestMenu {
 
     private static volatile Predicate<ServerPlayer> wingSupport = player -> false;
 
+    private static volatile Predicate<ServerPlayer> fittingSupport = player -> false;
+
+    public static void installFittingSupport(Predicate<ServerPlayer> support) {
+        fittingSupport = Objects.requireNonNull(support);
+    }
+
     public static void installWingSupport(Predicate<ServerPlayer> support) {
         wingSupport = Objects.requireNonNull(support);
     }
@@ -200,6 +206,12 @@ public final class GemShopMenu extends ChestMenu {
                 if (pixAvailable()) menu.glow(24);
                 menu.put(38, Items.CHEST, "Todas as categorias", AQUA, () -> categories(player));
                 menu.put(40, Items.FEATHER, "Minhas asas", GREEN, menu::collection, "Abrir coleção • /asas");
+                if (fittingSupport.test(player))
+                    menu.put(41, Items.ARMOR_STAND, "Provador pessoal", AQUA, () -> {
+                        if (!fittingSupport.test(player)) return;
+                        player.closeContainer();
+                        player.server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "bmcprovador");
+                    }, "Cabeça, mochilas e efeitos", "Prévia sem venda • Apenas nesta sessão");
                 if (PermissionAPI.hasPermission(player.getUUID(), HISTORY))
                     menu.put(42, Items.WRITABLE_BOOK, "Histórico de gemas", YELLOW, () -> request(player,null,null,1));
             });
