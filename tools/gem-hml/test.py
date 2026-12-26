@@ -51,6 +51,13 @@ GRANT SELECT ON {name}.bbe_gem_operations TO 'pixhistory'@'127.0.0.1';
              "--skip-log-bin","--innodb-buffer-pool-size=32M","--performance-schema=OFF","--mysqlx=OFF",
              "--secure-file-priv=NULL","--tmpdir="+str(root)]
     subprocess.run(options+["--initialize-insecure"],check=True,timeout=60)
+    run("openssl","req","-newkey","rsa:2048","-nodes","-keyout","mysql.key","-out","mysql.csr","-subj","/CN=127.0.0.1")
+    (root/"san").write_text("subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n")
+    run("openssl","x509","-req","-in","mysql.csr","-CA","db/ca.pem","-CAkey","db/ca-key.pem","-CAcreateserial",
+        "-extfile","san","-days","1","-out","mysql.pem")
+    run("keytool","-importcert","-noprompt","-storetype","PKCS12","-keystore","mysql-ca.p12",
+        "-storepass:env","PIX_LAB_STORE_PASSWORD","-alias","mysql","-file","db/ca.pem")
+    options.extend(["--ssl-cert="+str(root/"mysql.pem"),"--ssl-key="+str(root/"mysql.key")])
     server=subprocess.Popen(options+["--bind-address=127.0.0.1","--skip-name-resolve","--port="+str(port),
         "--socket="+str(root/"mysql.sock"),"--pid-file="+str(root/"mysql.pid"),"--init-file="+str(init)])
     def stop():
@@ -121,8 +128,21 @@ with tempfile.TemporaryDirectory(prefix='gem-pix-lab-') as tmp, ExitStack() as s
             assert request(private,"/historico?uuid="+people[other][0],buyer)[0]==404
         print("PASS HTTPS prices, mTLS two buyers, no certificate, unregistered certificate, order/credit/spend, cross-account isolation")
         if "--mysql" in sys.argv:
-            print("PASS HTTPS read-only MySQL over TLS")
+            shutil.copyfile(root/"buyers.p12",root/"mysql-ca.p12")
+            assert request(private,"/historico","bruno")[0]==503
+            print("PASS HTTPS read-only MySQL VERIFY_IDENTITY, foreign CA blocked")
             sys.exit(0)
+        time.sleep(1.1)
+        run("keytool","-delete","-alias",people["alice"][0],"-keystore","buyers.p12","-storepass:env","PIX_LAB_STORE_PASSWORD")
+        assert request(private,"/historico","alice")[0]==403
+        assert request(private,"/historico","bruno")[0]==200
+        assert request(private,"/sandbox/gems/orders","bruno",{})[0]==404
+        (root/"buyers.p12").rename(root/"offline")
+        assert request(private,"/historico","bruno")[0]==503
+        assert request(public,"/historico","bruno")[0]==404
+        assert any(request(public,"/no-route")[0]==429 for _ in range(25))
+        assert request(private,"/historico","alice")[0]==503
+        print("PASS live revocation, missing store closed, separate limits and routes")
         time.sleep(1.1)
         ts=str(int(time.time()))
         msg=f"id:ordtest;request-id:abc;ts:{ts};"

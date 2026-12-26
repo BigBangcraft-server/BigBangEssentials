@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Isolate staging receipt and notification queues, check buyer revocations per request and verify the MySQL server certificate. Add a sandbox-only signed redelivery test and offline route checks. No change to the standard mod or VIP.
+
 - Separate staging tool for read-only buyer receipts with client certificate authentication, package prices and HTTPS forwarding to the sandbox Orders handler. No public route or live payments.
 
 - Opt-in Fabric sandbox for five gem packs, private Pix map, signed order notifications, reconciliation and idempotent SQL credit. Standard builds keep the preview and omit the payment module. No real payments.

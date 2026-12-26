@@ -3,6 +3,17 @@ import json, os, secrets, socket, subprocess, tempfile, time
 from pathlib import Path
 
 os.umask(0o077)
+if "PIX_LAB_EXPECT_CALLBACK" in os.environ:
+    if os.environ["PIX_LAB_EXPECT_CALLBACK"] != "orders" or not os.environ.get("PIX_LAB_SANDBOX_ENV"):
+        raise SystemExit("Orders callback needs an explicit sandbox config")
+    config_path = Path(os.environ["PIX_LAB_SANDBOX_ENV"])
+    if not config_path.is_absolute() or not config_path.is_file() or config_path.stat().st_mode & 0o077:
+        raise SystemExit("Use a private absolute sandbox file")
+    keys = [line.split("=",1)[0] for line in config_path.read_text().splitlines() if line.strip()]
+    expected = ["MERCADO_PAGO_SANDBOX_"+k for k in ("ACCESS_TOKEN","COLLECTOR_ID","WEBHOOK_SECRET")]
+    if sorted(keys) != sorted(expected):
+        raise SystemExit("Use exactly three dedicated sandbox entries")
+
 with tempfile.TemporaryDirectory(prefix="gem-pix-lab-") as temp:
     root = Path(temp)
     with socket.socket() as sock:

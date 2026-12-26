@@ -1,0 +1,10 @@
+# Ingress rules only. No tunnel ID, credentials or DNS changes.
+ingress:
+  - hostname: pix-hml.bigbangcraft.com.br
+    path: ^/sandbox/gems/orders$
+    service: http://127.0.0.1:18763
+    originRequest:
+      connectTimeout: 2s
+      keepAliveConnections: 4
+      keepAliveTimeout: 5s
+  - service: http_status:404

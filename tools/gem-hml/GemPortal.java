@@ -20,15 +20,24 @@ public final class GemPortal implements AutoCloseable {
         .withZone(ZoneId.of("America/Sao_Paulo"));
     private final Path root;
     private final HttpsServer history, notices;
-    private final ExecutorService pool=new ThreadPoolExecutor(4,4,0,TimeUnit.SECONDS,
-        new ArrayBlockingQueue<>(32),new ThreadPoolExecutor.AbortPolicy());
+    private static final class Lane {
+        private long second;
+        private int requests;
+        private final ExecutorService pool=new ThreadPoolExecutor(4,4,0,TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(32),new ThreadPoolExecutor.AbortPolicy());
+        synchronized boolean limited(){
+            long now=System.nanoTime()/1_000_000_000;
+            if(now!=second){second=now; requests=0;}
+            return ++requests>12;
+        }
+    }
+    private final Lane receipts=new Lane(), callbacks=new Lane();
+    private final char[] storePassword;
     private final Map<X509Certificate,UUID> accounts=new HashMap<>();
     private final HttpClient local=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
         .followRedirects(HttpClient.Redirect.NEVER).proxy(HttpClient.Builder.NO_PROXY).build();
     private final int upstream;
     private final String prices;
-    private long second;
-    private int requests;
 
     private static KeyStore store(Path file,char[] password) throws Exception {
         KeyStore ks=KeyStore.getInstance("PKCS12");
@@ -40,7 +49,10 @@ public final class GemPortal implements AutoCloseable {
         root=directory.toRealPath();
         if(!root.getFileName().toString().startsWith("gem-pix-lab-") || upstream<1024 || upstream>65535)
             throw new IllegalArgumentException("sandbox only");
+        if((historyPort!=0 && historyPort==notificationPort) || historyPort==upstream || notificationPort==upstream)
+            throw new IllegalArgumentException("ports must be separate");
         this.upstream=upstream;
+        storePassword=password.clone();
         prices=prices(root.resolve("packages.properties"));
         var keys=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         keys.init(store(root.resolve("server.p12"),password),password);
@@ -74,15 +86,15 @@ public final class GemPortal implements AutoCloseable {
                 params.setSSLParameters(settings);
             }
         });
-        server.setExecutor(pool);
+        server.setExecutor((trust!=null?receipts:callbacks).pool);
         server.createContext("/",exchange->serve((HttpsExchange)exchange,trust!=null));
         return server;
     }
 
-    private synchronized boolean limited(){
-        long now=System.nanoTime()/1_000_000_000;
-        if(now!=second){second=now; requests=0;}
-        return ++requests>12;
+    // A cached TLS session must never extend a deleted binding.
+    private boolean registered(UUID owner,X509Certificate peer) throws Exception {
+        var current=store(root.resolve("buyers.p12"),storePassword);
+        return current.isCertificateEntry(owner.toString()) && peer.equals(current.getCertificate(owner.toString()));
     }
 
     private void serve(HttpsExchange ex,boolean privatePort) throws IOException {
@@ -91,12 +103,13 @@ public final class GemPortal implements AutoCloseable {
             String body="";
             try {
                 var uri=ex.getRequestURI();
-                if(limited()) status=429;
+                if(uri.isAbsolute() || uri.getRawAuthority()!=null || uri.getRawFragment()!=null) status=400;
+                else if((privatePort?receipts:callbacks).limited()) status=429;
                 else if(privatePort && "/historico".equals(uri.toString()) && "GET".equals(ex.getRequestMethod())){
                     var peer=(X509Certificate)ex.getSSLSession().getPeerCertificates()[0];
                     peer.checkValidity();
                     var owner=accounts.get(peer);
-                    if(owner==null) status=403;
+                    if(owner==null || !registered(owner,peer)) status=403;
                     else { body=page("Meus recibos",history(owner)); status=200; }
                 } else if(!privatePort && "/precos".equals(uri.toString()) && "GET".equals(ex.getRequestMethod())){
                     body=page("Pacotes de gemas",prices); status=200;
@@ -148,8 +161,15 @@ public final class GemPortal implements AutoCloseable {
         String schema=cfg.getProperty("database");
         int port=Integer.parseInt(cfg.getProperty("port"));
         if(!schema.matches("pix_lab_[a-f0-9]{12}") || port<1024 || port==3306 || port>65535) throw new IOException();
+        var jdbc=new Properties();
+        jdbc.setProperty("user","pixhistory");
+        jdbc.setProperty("password",cfg.getProperty("password"));
+        jdbc.setProperty("trustCertificateKeyStoreUrl",root.resolve("mysql-ca.p12").toUri().toString());
+        jdbc.setProperty("trustCertificateKeyStoreType","PKCS12");
+        jdbc.setProperty("trustCertificateKeyStorePassword",new String(storePassword));
+        jdbc.setProperty("fallbackToSystemTrustStore","false");
         var c=DriverManager.getConnection("jdbc:mysql://127.0.0.1:"+port+"/"+schema+
-            "?connectTimeout=2000&socketTimeout=4000&sslMode=REQUIRED","pixhistory",cfg.getProperty("password"));
+            "?connectTimeout=2000&socketTimeout=4000&sslMode=VERIFY_IDENTITY",jdbc);
         c.setReadOnly(true);
         return c;
     }
@@ -238,9 +258,13 @@ public final class GemPortal implements AutoCloseable {
 
     int historyPort(){return history.getAddress().getPort();}
     int notificationPort(){return notices.getAddress().getPort();}
-    @Override public void close(){history.stop(0); notices.stop(0); pool.shutdownNow();local.close();}
+    @Override public void close(){history.stop(0); notices.stop(0); receipts.pool.shutdownNow();callbacks.pool.shutdownNow();local.close(); Arrays.fill(storePassword,(char)0);}
 
     public static void main(String[] args) throws Exception {
+        System.setProperty("sun.net.httpserver.maxReqTime","7");
+        System.setProperty("sun.net.httpserver.maxRspTime","18");
+        System.setProperty("sun.net.httpserver.maxReqHeaders","32");
+        System.setProperty("jdk.httpserver.maxConnections","48");
         var service=new GemPortal(Path.of(System.getenv("PIX_LAB_DIR")),System.getenv("PIX_LAB_STORE_PASSWORD").toCharArray(),
             Integer.parseInt(System.getenv("PIX_LAB_HISTORY_TLS_PORT")),Integer.parseInt(System.getenv("PIX_LAB_ORDERS_TLS_PORT")),
             Integer.parseInt(System.getenv("PIX_LAB_WEBHOOK_PORT")));

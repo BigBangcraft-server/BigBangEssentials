@@ -187,6 +187,7 @@ class GemPixMysqlTest {
                 assertEquals(0,small.getBalance(buyer).totalBalance());
                 assertEquals(1,small.getHistory(buyer,1,50).size());
             }
+            callbackCase(restarted,table,orders,mock,0);
             if(System.getenv("PIX_LAB_SANDBOX_ENV")!=null)
                 sandbox(restarted,table,Path.of(System.getenv("PIX_LAB_SANDBOX_ENV")));
         } finally { db.shutdown(); if (db.getConfig()!=null) db.getConfig().enabled=false; }
@@ -200,6 +201,10 @@ class GemPixMysqlTest {
         }
         var api=new Orders(new SandboxOrdersHttp(vars.get("ACCESS_TOKEN")),vars.get("COLLECTOR_ID"),
             vars.get("WEBHOOK_SECRET").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if ("orders".equals(System.getenv("PIX_LAB_EXPECT_CALLBACK"))) {
+            callbackCase(wallet,table,api,null,18763);
+            return;
+        }
         var user=UUID.randomUUID();
         try(var pix=new Pix(DriverManager.getConnection("jdbc:sqlite:"+temp.resolve("provider.db")),api,
                 GemPixMenu.wallet(wallet),Clock.systemUTC(),new StringReader(table))) {
@@ -219,6 +224,75 @@ class GemPixMysqlTest {
             assertEquals(50,wallet.getBalance(user).totalBalance());
             assertEquals(1,wallet.getHistory(user,1,50).size());
             System.out.println("Sandbox Orders to MySQL: one receipt, 50 gems");
+        }
+    }
+
+    // Require a signed delivery for this exact order and a redelivery. No polling for approval.
+    private void callbackCase(DatabaseGemsService wallet,String table,Orders api,Smoke fixture,int port) throws Exception {
+        var user=UUID.randomUUID();
+        var journal="jdbc:sqlite:"+temp.resolve("callback-"+port+".db");
+        var clock=fixture==null?Clock.systemUTC():CLOCK;
+        String receipt;
+        var settledDeliveries=new java.util.concurrent.atomic.AtomicInteger();
+        try(var pix=new Pix(DriverManager.getConnection(journal),api,GemPixMenu.wallet(wallet),clock,new StringReader(table));
+            var hook=new Webhook(port,(id,req,sig)->{
+                try {
+                    synchronized(pix) {
+                        boolean valid=pix.webhook(id,req,sig);
+                        var current=pix.latest(user);
+                        if(valid && current!=null && id.equals(current.order()) && "DONE".equals(current.state()))
+                            settledDeliveries.incrementAndGet();
+                        return CompletableFuture.completedFuture(valid);
+                    }
+                }
+                catch(Exception e) { return CompletableFuture.failedFuture(e); }
+            })) {
+            var pack=pix.packs.getFirst();
+            assertEquals(50,pack.gems());
+            assertEquals(990,pack.cents());
+            var ticket=pix.confirm(user,UUID.randomUUID(),pack).ticket();
+            assertEquals("PENDING",ticket.state(),"callback proof requires an unpaid order");
+            assertEquals(0,wallet.getBalance(user).totalBalance());
+            if(fixture!=null) {
+                String id=ticket.order();
+                Smoke.approve(fixture.orders.get(id));
+                Orders.payment(fixture.orders.get(id)).addProperty("date_approved",clock.instant().toString());
+                String signature=Smoke.sign(id);
+                try(var pool=Executors.newFixedThreadPool(2)) {
+                    var first=pool.submit(()->send(hook,id,signature));
+                    var retry=pool.submit(()->send(hook,id,signature));
+                    assertEquals(200,first.get(20,TimeUnit.SECONDS));
+                    assertEquals(200,retry.get(20,TimeUnit.SECONDS));
+                }
+            } else {
+                System.out.println("Awaiting sandbox Order callback and dashboard redelivery (180 s)");
+            }
+            try(var db=DriverManager.getConnection(journal);
+                var query=db.prepareStatement("SELECT COALESCE(SUM(deliveries),0) FROM notifications WHERE id=?")) {
+                query.setString(1,ticket.id());
+                long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(fixture==null?180:3);
+                while(true) {
+                    int deliveries;
+                    try(var rows=query.executeQuery()) {
+                        assertTrue(rows.next());
+                        deliveries=rows.getInt(1);
+                    }
+                    if(deliveries>=2 && settledDeliveries.get()>=2 && "DONE".equals(pix.latest(user).state())) break;
+                    if(System.nanoTime()>=until) fail("Missing signed deliveries or settlement; polling is not evidence");
+                    Thread.sleep(500);
+                }
+            }
+            receipt=pix.latest(user).tx();
+            assertNotNull(receipt);
+        }
+        try(var reopened=new Pix(DriverManager.getConnection(journal),api,GemPixMenu.wallet(wallet),clock,new StringReader(table))) {
+            assertEquals(receipt,reopened.latest(user).tx());
+            assertEquals(0,reopened.reconcile());
+            assertEquals(50,wallet.getBalance(user).totalBalance());
+            var history=wallet.getHistory(user,1,50);
+            assertEquals(1,history.size());
+            assertEquals(receipt,history.getFirst().transactionId().toString());
+            System.out.println((fixture==null?"Sandbox":"Fixture")+" signed deliveries >=2, persisted order and one MySQL receipt");
         }
     }
 }
