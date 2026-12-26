@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Record the private Fabric integration checks for Jade and Eclipse and provide a two-wing trial filter. No runtime or sales change.
+
 - Allow isolated wing trials to narrow the eligible models with trialWings. Existing entitlement, activity, ranking and sales checks still apply.
 
 - Added isolated Fabric game checks for thirteen personal wing effects, receipt-backed reconnects, activity restrictions and leaderboard exclusions. No change to activation or prices.

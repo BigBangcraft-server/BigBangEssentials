@@ -1,5 +1,7 @@
 # Decisão de laboratório para Dragão de Jade e Mariposa do Eclipse
 
+Estudo histórico anterior ao ensaio Fabric. A decisão atual para as duas asas está em [BANDS-FABRIC.md](BANDS-FABRIC.md).
+
 **Manter desligado.** Proponho avaliar Jade entre 16 e 32 blocos e um diário de observações para Eclipse entre 16 e 64. O diário é uma opção de produto distinta e não deve ser anunciado como aumento de shiny. Os treze outros benefícios não dependem desta escolha.
 
 O simulador está em tools, fora do JAR. O arquivo band-study.properties fica em OFF com raio 10. A configuração original do jogo permanece intocada. Não ampliar só a configuração do JAR. O adaptador atual limita a distância a 10 e a proteção de terreno verificada em torno do jogador não cobre alvos a 32 ou 64.
