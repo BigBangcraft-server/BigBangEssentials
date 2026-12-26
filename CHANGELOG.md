@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Separate staging tool for read-only buyer receipts with client certificate authentication, package prices and HTTPS forwarding to the sandbox Orders handler. No public route or live payments.
+
 - Opt-in Fabric sandbox for five gem packs, private Pix map, signed order notifications, reconciliation and idempotent SQL credit. Standard builds keep the preview and omit the payment module. No real payments.
 
 - Fabric wing trial. Added owner-scoped natural position selection and shiny rolls within ten blocks. Active incense and unknown influences veto the bonus. No extra spawns or global rate changes. Disabled by default.

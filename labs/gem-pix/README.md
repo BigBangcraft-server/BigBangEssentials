@@ -64,7 +64,7 @@ O script usa uma pasta privada, esquema aleatório, porta de loopback aleatória
 
 ### Consulta antes de entrar
 
-precos.html é uma prévia local, sem login, JS ou rede. A página de moedas do catálogo legado descreve outro fluxo. Não existe neste patch uma rota pública para os cinco preços nem um histórico web autenticado pelo UUID do jogador. A consulta individual fica apenas no jogo. Uma futura integração exige vinculação autenticada da conta e acesso somente aos próprios recibos. Não publicar a prévia como checkout.
+precos.html é uma prévia local, sem login, JS ou rede. A página de moedas do catálogo legado descreve outro fluxo. A ferramenta opcional [gem-hml](../../tools/gem-hml/README.md) permite consultar preços e histórico por certificado de laboratório vinculado ao UUID, sem publicar rotas no site. O login comercial continua indisponível. Não publicar a prévia como checkout.
 
 ## Operação e ativação
 
