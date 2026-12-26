@@ -21,6 +21,10 @@ public final class GemsApi {
         return Boolean.getBoolean("bigbangessentials.gems.sales");
     }
 
+    public static boolean safariPaid(UUID player, String kind, UUID receipt, long price) {
+        return GemsManager.getInstance().safariPaid(player,kind,receipt,price);
+    }
+
     public static boolean ownsWing(UUID player, String wingId) {
         return isWing(wingId) && entitlements(player).contains(wingId);
     }

@@ -466,6 +466,9 @@ public class GemsManager {
             return GemOperationResult.succeed(transactionId, null, newView, "debit_success");
 
         } catch (Exception e) {
+            // A disk move may have succeeded before the cache swap. Fail closed until recovery.
+            if (request.idempotencyKey()!=null && request.idempotencyKey().startsWith("bbe:safari:"))
+                dataIntegrityError = true;
             LOGGER.error("Debit operation failed", e);
             return GemOperationResult.fail(GemOperationFailure.PERSISTENCE_FAILURE, "Failed to persist transaction");
         } finally {
@@ -1133,6 +1136,22 @@ public class GemsManager {
         DatabaseManager db = DatabaseManager.getInstance();
         return !shuttingDown && persistence.isGemsEnabled()
             && (db.getConfig() == null || !db.getConfig().isEnabled() || db.isReady());
+    }
+
+    public boolean safariPaid(UUID player, String kind, UUID receipt, long price) {
+        if (!shopAvailable()) throw new IllegalStateException("Gem storage unavailable");
+        String key = GemShop.safariKey(player,kind,receipt);
+        var database = databaseBackend();
+        if (database != null) return database.safariPaid(player,key,price);
+        stateLock.readLock().lock();
+        try {
+            if (dataIntegrityError || currentState == null) throw new IllegalStateException("Gem state unavailable");
+            var op = currentState.idempotencyRecords.get(key);
+            return op != null && player.equals(op.playerUuid) && "DEBIT".equals(op.operationType)
+                    && "SUCCESS".equals(op.resultStatus) && op.amount == price;
+        } finally {
+            stateLock.readLock().unlock();
+        }
     }
 
     /** The committed debit is the entitlement, including after JSON-to-SQL migration. */

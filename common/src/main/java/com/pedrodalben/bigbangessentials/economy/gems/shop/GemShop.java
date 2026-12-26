@@ -12,6 +12,19 @@ public final class GemShop {
         return "bbe:owned:v1:" + Objects.requireNonNull(player) + ":";
     }
 
+    public static String safariKey(UUID player, String kind, UUID receipt) {
+        return "bbe:safari:v1:" + player + ":" + kind + ":" + receipt;
+    }
+
+    static boolean debitBoost(GemsManager manager, UUID player, String kind, UUID receipt, long price) {
+        if (price <= 0 || !manager.shopAvailable()) return false;
+        var result = manager.debit(new GemDebitRequest(player,price,"gemshop","safari_"+kind,player,
+            safariKey(player,kind,receipt),receipt.toString(),Map.of()));
+        if (result.failure()==GemOperationFailure.PERSISTENCE_FAILURE)
+            throw new IllegalStateException("Confirme o recibo após recuperar a carteira");
+        return result.success();
+    }
+
     public static boolean permanent(GemDebitRequest request) {
         return "gemshop".equals(request.source()) && validId(request.purpose())
             && (prefix(request.playerUuid()) + request.purpose()).equals(request.idempotencyKey());

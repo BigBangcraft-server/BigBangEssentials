@@ -172,6 +172,13 @@ public final class DatabaseGemsService implements GemsService {
         return database.getExecutor().queryList("gems.reservations.active", "SELECT reservation_id,player_uuid,amount,status,source,purpose,idempotency_key,external_reference,metadata_json,created_at,expires_at,captured_at,released_at FROM bbe_gem_reservations WHERE player_uuid=? AND status='ACTIVE' AND expires_at>? ORDER BY created_at", s -> { s.setString(1, playerUuid.toString()); s.setLong(2, System.currentTimeMillis()); }, this::mapReservation).join();
     }
 
+    public boolean safariPaid(UUID player, String key, long price) {
+        return query("SELECT status FROM bbe_gem_operations WHERE player_uuid=? AND idempotency_key=? "
+                + "AND operation_type='DEBIT' AND source='gemshop' AND amount=?",
+                s -> { s.setString(1,player.toString()); s.setString(2,key); s.setLong(3,price); },
+                r -> "COMPLETED".equals(r.getString(1))).orElse(false);
+    }
+
     public Set<String> entitlements(UUID player) {
         String prefix = GemShop.prefix(player);
         var keys = database.getExecutor().queryList("gems.entitlements",
