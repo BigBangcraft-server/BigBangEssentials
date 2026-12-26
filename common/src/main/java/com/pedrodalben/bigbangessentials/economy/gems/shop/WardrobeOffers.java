@@ -40,18 +40,19 @@ final class WardrobeOffers {
 
     static GemCatalog validate(GemCatalog catalog) {
         Set<String> expected = new HashSet<>();
-        for (var slot : Wardrobe.Category.values()) expected.addAll(slot.products);
-        // Additional head models must not take the independent effects catalog offline.
+        // The preview flag controls visible models, never the signed-off server IDs.
+        expected.addAll(HeadSkillXp.SKILLS.keySet());
+        for (var slot : Wardrobe.Category.values())
+            if (slot != Wardrobe.Category.HEAD) expected.addAll(slot.products);
         if (Wardrobe.Category.BAG.products.size()!=12 || catalog.categories().size()!=3)
             throw new IllegalArgumentException("Coleção incompleta");
         for (var item : catalog.products()) {
-            String category = Wardrobe.Category.HEAD.products.contains(item.id()) ? "head"
+            String category = HeadSkillXp.SKILLS.containsKey(item.id()) ? "head"
                 : Wardrobe.Category.BAG.products.contains(item.id()) ? "mochila" : "effects";
             if (!expected.remove(item.id()) || !category.equals(item.category()) || item.price()!=PRICES.get(category))
                 throw new IllegalArgumentException("Oferta não aprovada");
         }
-        expected.removeAll(Wardrobe.Category.HEAD.products);
-        if (catalog.products().size()!=36 || !expected.isEmpty()) throw new IllegalArgumentException("Coleção incompleta");
+        if (catalog.products().size()!=47 || !expected.isEmpty()) throw new IllegalArgumentException("Coleção incompleta");
         return catalog;
     }
 

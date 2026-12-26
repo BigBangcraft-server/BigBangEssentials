@@ -2,9 +2,9 @@
   "categories": [
     {
       "id": "head",
-      "name": "Cabeça",
+      "name": "Chapéus",
       "icon": "minecraft:leather_helmet",
-      "description": "12 visuais permanentes • 15 gemas cada"
+      "description": "23 modelos permanentes • 15 gemas cada"
     },
     {
       "id": "mochila",
@@ -112,6 +112,94 @@
       "id": "head_pilot",
       "category": "head",
       "name": "Óculos Aeropostal",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_brew",
+      "category": "head",
+      "name": "Chapéu Infusão Lunar",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_quiver",
+      "category": "head",
+      "name": "Pluma do Arqueiro",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_tusk",
+      "category": "head",
+      "name": "Elmo Presa Rubra",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_bolt",
+      "category": "head",
+      "name": "Mira de Cobalto",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_dune",
+      "category": "head",
+      "name": "Lenço das Ruínas",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_fly",
+      "category": "head",
+      "name": "Pescador de Marés",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_forge",
+      "category": "head",
+      "name": "Cimeira do Malho",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_lamp",
+      "category": "head",
+      "name": "Lanterna de Âmbar",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_lance",
+      "category": "head",
+      "name": "Guarda do Vento",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_pine",
+      "category": "head",
+      "name": "Gorro Pinhal",
+      "icon": "minecraft:leather_helmet",
+      "description": "Permanente • Oculto com capacete",
+      "price": 15
+    },
+    {
+      "id": "head_scale",
+      "category": "head",
+      "name": "Boina do Observatório",
       "icon": "minecraft:leather_helmet",
       "description": "Permanente • Oculto com capacete",
       "price": 15

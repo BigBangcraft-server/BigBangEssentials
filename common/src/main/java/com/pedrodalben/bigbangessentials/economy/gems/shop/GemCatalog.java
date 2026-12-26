@@ -33,8 +33,33 @@ public record GemCatalog(List<Category> categories, List<Product> products) {
         }
         for (var c : categories) {
             long count = products.stream().filter(p -> p.category.equals(c.id)).count();
-            if (count < 1 || count > 21) throw new IllegalArgumentException("Use de 1 a 21 itens por categoria");
+            if (count < 1 || count > 2 * PAGE_SIZE) throw new IllegalArgumentException("Use de 1 a 42 itens por categoria");
         }
+    }
+
+    static final int PAGE_SIZE = 21;
+
+    // Keep the original position of small collections, notably the wing model grid.
+    // For larger collections the stable ID resolves ties and restores the page after a refresh.
+    List<List<Product>> pages(String category) {
+        var items = products.stream().filter(p -> category.equals(p.category())).collect(
+            java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (items.size() > PAGE_SIZE) {
+            var order = java.text.Collator.getInstance(Locale.forLanguageTag("pt-BR"));
+            order.setStrength(java.text.Collator.PRIMARY);
+            items.sort(Comparator.comparing(Product::name, order).thenComparing(Product::id));
+        }
+        var pages = new ArrayList<List<Product>>();
+        for (int from = 0; from < items.size(); from += PAGE_SIZE)
+            pages.add(List.copyOf(items.subList(from, Math.min(from + PAGE_SIZE, items.size()))));
+        return List.copyOf(pages);
+    }
+
+    static int pageOf(List<List<Product>> pages, String anchor) {
+        if (anchor != null)
+            for (int i = 0; i < pages.size(); i++)
+                for (var item : pages.get(i)) if (item.id().equals(anchor)) return i;
+        return 0;
     }
 
     private static void validate(String id, String name, String icon, String description) {
