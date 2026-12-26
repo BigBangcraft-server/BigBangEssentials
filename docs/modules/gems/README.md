@@ -62,7 +62,7 @@ Conferência em 24/12/2026 nas [Minecraft Usage Guidelines, seção Servers and 
 
 A tabela bbe_gem_accounts tem chave por UUID e não contém escopo de servidor. Isolar a base e as credenciais do BigMonCraft antes de qualquer venda. Não usar schema comum a outros servidores. A árvore GemsCommand não oferece transferência entre jogadores, resgate ou câmbio. Isso não garante isolamento de integrações externas. RankupPromotionService pode debitar gemas para progressão. AdminShopTransactionService permite compra e venda conforme configuração. Antes de monetizar, verificar se há progressão competitiva, itens revendíveis, conversões indiretas, transferências ou recompensas aleatórias nesses caminhos e em outros consumidores. Não liberar pagamentos enquanto existirem riscos. O código não altera o estado ou as regras da rede.
 
-A Andorinha do Addons é gratuita e está fora do catálogo pago. A regra de planagem bigWingFlight começa desligada. Na homologação, o avanço de fundir ferro deve valer igualmente para todos, assim como o uso de foguetes, velocidade e bloqueios de combate e atividades. A skin muda só a aparência. Não acionar VipFlight, /fly ou conceder permissões de voo pela compra.
+O Addons não concede a antiga Andorinha. O recibo permite equipar o modelo correspondente. A regra de planagem `bigWingFlight` começa desligada e o servidor exige uma asa adquirida e ativa junto das condições de Survival, movimento e atividade. Para gastar só as gemas já obtidas em jogo, ligar `bigbangessentials.gems.shop` e manter `bigbangessentials.gems.sales` desligado. Não acionar VipFlight, /fly ou alterar permissões de voo pela compra.
 
 ## Validação e rollback
 

@@ -55,7 +55,7 @@ public record GemCatalog(List<Category> categories, List<Product> products) {
         return new GemCatalog(List.of(wings), IntStream.rangeClosed(1, 15).mapToObj(i -> {
             String n = String.format(Locale.ROOT, "%02d", i);
             return new Product("wing_" + n, "asas", names.get(i-1), "minecraft:" + icons.get(i-1),
-                "Skin permanente • Sem bônus de voo", 50);
+                "Asa permanente • Sem slot ou desgaste", 50);
         }).toList());
     }
 

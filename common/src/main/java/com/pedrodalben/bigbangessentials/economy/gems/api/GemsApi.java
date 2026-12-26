@@ -13,6 +13,11 @@ public final class GemsApi {
 
     /** Explicit server opt-in. A closed storefront must never hide ownership. */
     public static boolean salesEnabled() {
+        return Boolean.getBoolean("bigbangessentials.gems.shop") || externalSalesEnabled();
+    }
+
+    /** Legacy commercial opt-in, independent of enabling in-game spending. */
+    public static boolean externalSalesEnabled() {
         return Boolean.getBoolean("bigbangessentials.gems.sales");
     }
 

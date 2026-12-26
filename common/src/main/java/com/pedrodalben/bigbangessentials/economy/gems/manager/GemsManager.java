@@ -225,7 +225,7 @@ public class GemsManager {
 
     public GemOperationResult credit(GemCreditRequest request) {
         DatabaseGemsService database = databaseBackend();
-        if (request != null && "webstore".equals(request.source()) && !GemsApi.salesEnabled())
+        if (request != null && "webstore".equals(request.source()) && !GemsApi.externalSalesEnabled())
             return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");
         if (request != null && ("webstore".equals(request.source()) || "event".equals(request.source()))
                 && !shopAvailable()) return GemOperationResult.fail(GemOperationFailure.DISABLED, "disabled");

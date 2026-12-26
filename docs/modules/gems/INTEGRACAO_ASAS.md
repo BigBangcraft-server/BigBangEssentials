@@ -30,4 +30,8 @@ O Addons continua responsável por conferir o canal e o direito ao equipar. A AP
 
 ## Aparência e voo
 
-Preço inicial configurável de 50 gemas por skin. A propriedade vitalícia cobre exclusivamente a aparência. O Addons define a Andorinha (`basic`) gratuita fora desses 15 IDs. O comando /gamerule bigWingFlight permanece desligado por padrão. Quando autorizado para avaliação, o mesmo avanço de fundir ferro, as mesmas restrições e o mesmo uso de foguetes valem para todas as aparências, inclusive a gratuita. Pagamento, saldo ou VIP não desbloqueiam nem aceleram a progressão de voo. Validar equilíbrio e regras antes de qualquer ativação. Mudanças incompatíveis exigirão nova versão.
+O catálogo padrão contém 15 asas de 50 gemas. O recibo de compra é permanente. O identificador antigo `basic` continua reservado na ordem de rede e deixou de ser equipável. O servidor restaura somente seleções com recibo. OP não concede direito no menu.
+
+O Addons exige uma asa adquirida e equipada e a regra `bigWingFlight` para a planagem virtual em Survival. Preserva as restrições de combate, áreas e dimensões, usa o foguete vanilla e deixa o slot de peito intacto. A regra começa desligada. Antes de qualquer venda por dinheiro real, revisar a regra oficial de vantagens competitivas e a disponibilidade de uma rota equivalente sem pagamento.
+
+A JVM aceita `-Dbigbangessentials.gems.shop=true` para gastar saldo existente dentro do jogo. Deixar `bigbangessentials.gems.sales` desligado para vedar crédito da origem webstore. A propriedade comercial anterior continua habilitando ambos os caminhos para instalações que já optaram por ela.

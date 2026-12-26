@@ -39,6 +39,27 @@ class GemShopTest {
         if (!db.isReady() && db.getConfig() != null) db.getConfig().enabled = false;
     }
 
+    @Test void inGameShopCanOpenWithoutExternalCredits() {
+        var manager = new GemsManager(temp.toFile());
+        String previousShop = System.getProperty("bigbangessentials.gems.shop");
+        try {
+            System.clearProperty(SALES);
+            System.setProperty("bigbangessentials.gems.shop", "true");
+            assertTrue(GemsApi.salesEnabled());
+            assertFalse(GemsApi.externalSalesEnabled());
+            assertEquals(GemOperationFailure.DISABLED, manager.credit(new GemCreditRequest(player, 50,
+                "webstore", "sandbox_offer", null, "test:no-web", "closed", Map.of())).failure());
+            assertTrue(GemShop.event(manager, player, 50, "shop-only:1").success());
+            assertTrue(GemShop.purchase(manager, player, catalog, wing).success());
+            assertEquals(Set.of("wing_01"), manager.entitlements(player));
+            assertEquals(0, manager.getBalanceView(player).totalBalance());
+        } finally {
+            if (previousShop == null) System.clearProperty("bigbangessentials.gems.shop");
+            else System.setProperty("bigbangessentials.gems.shop", previousShop);
+            manager.shutdown();
+        }
+    }
+
     @Test void closingSalesRetainsReceiptsAndBlocksNewOrders() {
         var manager = new GemsManager(temp.toFile());
         try {
