@@ -25,9 +25,17 @@ public class CompiledTabTemplate {
     }
 
     public String render(ServerPlayer player, TabAnimationRegistry animationRegistry) {
+        return render(player, animationRegistry, false);
+    }
+
+    public String render(ServerPlayer player, TabAnimationRegistry animationRegistry, boolean preservePlayerTokens) {
         StringBuilder builder = new StringBuilder();
         for (TemplatePart part : parts) {
-            builder.append(part.render(player, animationRegistry));
+            if (preservePlayerTokens && part instanceof InternalPlaceholderPart token) {
+                builder.append('{').append(token.placeholderName).append('}');
+            } else {
+                builder.append(part.render(player, animationRegistry));
+            }
         }
         return builder.toString();
     }

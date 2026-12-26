@@ -29,9 +29,7 @@ public class NeoForgeTabPacketAdapter implements TabPacketAdapter {
         if (target == null) return;
 
         try {
-            TabListNameAccessor.set(target, displayName);
-            viewer.connection.send(new ClientboundPlayerInfoUpdatePacket(
-                    EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME), List.of(target)));
+            viewer.connection.send(displayPacket(targetId, displayName, viewer.registryAccess()));
         } catch (Exception e) {
             LOGGER.error("Failed to send display name update for {} to viewer {}", target.getName().getString(), viewer.getName().getString(), e);
         }
@@ -186,53 +184,21 @@ public class NeoForgeTabPacketAdapter implements TabPacketAdapter {
         }
     }
 
-    private static class TabListNameAccessor {
-        private static final java.lang.reflect.Field TAB_LIST_NAME_FIELD;
-        private static boolean validated = false;
-        private static boolean valid = false;
-        private static boolean warned = false;
-
-        static {
-            java.lang.reflect.Field f = null;
-            try {
-                Class<?> clazz = ServerPlayer.class;
-                while (clazz != null) {
-                    for (java.lang.reflect.Field field : clazz.getDeclaredFields()) {
-                        if (field.getType() == Component.class) {
-                            String name = field.getName();
-                            if (name.equals("tabListDisplayName") || name.equals("listName") || name.equals("field_7115")) {
-                                f = field;
-                                break;
-                            }
-                        }
-                    }
-                    if (f != null) break;
-                    clazz = clazz.getSuperclass();
-                }
-                if (f != null) {
-                    f.setAccessible(true);
-                    valid = true;
-                }
-            } catch (Exception e) {
-                LOGGER.error("Failed to find tabListDisplayName field in ServerPlayer", e);
-            }
-            TAB_LIST_NAME_FIELD = f;
-            validated = true;
-        }
-
-        static void set(ServerPlayer target, Component name) {
-            if (!valid || TAB_LIST_NAME_FIELD == null) {
-                if (!warned) {
-                    LOGGER.warn("TabListDisplayName reflection unavailable (field not found in ServerPlayer). Player list names will not be customized.");
-                    warned = true;
-                }
-                return;
-            }
-            try {
-                TAB_LIST_NAME_FIELD.set(target, name);
-            } catch (Exception e) {
-                LOGGER.error("Failed to set tabListDisplayName for {}", target.getName().getString(), e);
-            }
+    // Vanilla 1.21.1 exposes only player-based constructors. Decode a single
+    // UPDATE_DISPLAY_NAME entry without mutating ServerPlayer or its profile.
+    static ClientboundPlayerInfoUpdatePacket displayPacket(UUID id, Component name,
+            net.minecraft.core.RegistryAccess registries) {
+        var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), registries);
+        try {
+            buffer.writeEnumSet(EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME),
+                    ClientboundPlayerInfoUpdatePacket.Action.class);
+            buffer.writeVarInt(1);
+            buffer.writeUUID(id);
+            net.minecraft.network.FriendlyByteBuf.writeNullable(buffer, name,
+                    net.minecraft.network.chat.ComponentSerialization.TRUSTED_STREAM_CODEC);
+            return ClientboundPlayerInfoUpdatePacket.STREAM_CODEC.decode(buffer);
+        } finally {
+            buffer.release();
         }
     }
 

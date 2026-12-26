@@ -13,6 +13,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 public class VisibilityFeature implements TablistFeature {
+    private final java.util.Set<java.util.UUID> hiddenSelf = new java.util.HashSet<>();
     private boolean hideVanished = true;
     private String vanishBypassPermission = "bigbangessentials.vanish.see";
 
@@ -38,10 +39,11 @@ public class VisibilityFeature implements TablistFeature {
         // Remove vanished player from their own tablist so they appear in the correct visual state
         boolean isVanished = state.isVanished();
         if (player.getUUID().equals(state.getUuid())) {
-            if (isVanished) {
+            if (isVanished && hiddenSelf.add(state.getUuid())) {
                 packetAdapter.removeEntry(player, state.getUuid());
-            } else {
+            } else if (!isVanished && hiddenSelf.remove(state.getUuid())) {
                 packetAdapter.addOrRestoreEntry(player, player);
+                state.markDirty(TabDirtyFlag.PLAYER_LIST_NAME);
             }
         }
     }
@@ -71,6 +73,7 @@ public class VisibilityFeature implements TablistFeature {
         if (viewerTargetState.isLastListed() != shouldBeVisible) {
             if (shouldBeVisible) {
                 packetAdapter.addOrRestoreEntry(viewer, target);
+                viewerTargetState.setLastDisplayName(null);
             } else {
                 packetAdapter.removeEntry(viewer, target.getUUID());
             }
@@ -79,5 +82,5 @@ public class VisibilityFeature implements TablistFeature {
     }
 
     @Override
-    public void onQuit(ServerPlayer player, TabPacketAdapter packetAdapter) {}
+    public void onQuit(ServerPlayer player, TabPacketAdapter packetAdapter) { hiddenSelf.remove(player.getUUID()); }
 }

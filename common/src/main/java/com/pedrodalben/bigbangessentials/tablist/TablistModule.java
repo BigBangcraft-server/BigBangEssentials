@@ -83,11 +83,11 @@ public class TablistModule implements TablistAPI {
         SortingFeature sortingFeature = new SortingFeature();
         coordinator = new TablistUpdateCoordinator(packetAdapter, animationRegistry);
         coordinator.registerFeature(new HeaderFooterFeature());
+        coordinator.registerFeature(new VisibilityFeature());
         coordinator.registerFeature(new PlayerListFormattingFeature());
         coordinator.registerFeature(sortingFeature);
         coordinator.registerFeature(new NameTagFeature(sortingFeature));
         coordinator.registerFeature(new PlayerListObjectiveFeature());
-        coordinator.registerFeature(new VisibilityFeature());
 
         fallbackRefreshTicks = config.tablist.performance.fallbackRefreshTicks;
         permissionRefreshTicks = config.tablist.performance.permissionRefreshTicks;
@@ -133,7 +133,9 @@ public class TablistModule implements TablistAPI {
         tickCounter++;
 
         if (tickCounter % permissionRefreshTicks == 0) {
-            invalidateAll(TablistInvalidationReason.GROUP_CHANGED);
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                com.pedrodalben.bigbangessentials.tablist.integration.PermissionTabIntegration.onGroupChange(player);
+            }
         }
         if (tickCounter % fallbackRefreshTicks == 0) {
             invalidateAll(TablistInvalidationReason.PERIODIC_REFRESH);

@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
+
 
 public class TablistUpdateCoordinator {
     private static final Logger LOGGER = LoggerFactory.getLogger(TablistUpdateCoordinator.class);
@@ -33,10 +33,8 @@ public class TablistUpdateCoordinator {
     private int maxUpdatesPerTick = 250;
     TabPlayerStateResolver stateResolver; // package-private for re-hydration access
 
-    private static final long QUEUE_STALE_MS = 5_000L; // discard items queued >5s ago
-
-    private final Queue<QueuedUpdate> pendingQueue = new ConcurrentLinkedQueue<>();
-    private int backlogSize = 0;
+    // Coalesce repeated changes without starving viewers beyond the first tick's budget.
+    private final LinkedHashSet<QueuedUpdate> pendingQueue = new LinkedHashSet<>();
 
     public TablistUpdateCoordinator(TabPacketAdapter packetAdapter, TabAnimationRegistry animationRegistry) {
         this.packetAdapter = packetAdapter;
@@ -65,121 +63,38 @@ public class TablistUpdateCoordinator {
         List<ServerPlayer> onlinePlayers = server.getPlayerList().getPlayers();
         int budget = maxUpdatesPerTick;
 
-        // Process pending queue first (preserving priority); discard stale items.
-        // Cap at 50 % of budget so slow-viewer backlog doesn't starve current-tick targets.
-        long now = System.currentTimeMillis();
-        int queueBudget = Math.min(budget / 2, pendingQueue.size());
-        while (queueBudget > 0 && budget > 0) {
-            QueuedUpdate update = pendingQueue.poll();
-            if (update == null) break;
-            if (now - update.enqueuedAtMs > QUEUE_STALE_MS) continue; // discard stale
-            backlogSize = pendingQueue.size();
-
-            ServerPlayer viewer = server.getPlayerList().getPlayer(update.viewerId);
-            ServerPlayer target = server.getPlayerList().getPlayer(update.targetId);
-            if (viewer == null || target == null) continue;
-
-            TabPlayerState targetState = playerStates.get(update.targetId);
-            if (targetState == null) continue;
-
-            int sent = processViewerTargetPair(viewer, target, targetState, budget);
-            budget -= sent;
-            queueBudget--;
-            if (budget <= 0) break;
-        }
-
-        // Collect dirty targets once, before iterating viewers
-        List<UUID> dirtyTargetIds = new ArrayList<>();
-        for (ServerPlayer p : onlinePlayers) {
-            TabPlayerState s = playerStates.get(p.getUUID());
-            if (s != null && hasViewerRelevantDirtyFlags(s)) {
-                dirtyTargetIds.add(p.getUUID());
-            }
-        }
-
-        if (dirtyTargetIds.isEmpty()) return;
-
-        // Track which dirty targets were fully processed (to avoid clearing flags for queued ones)
-        Set<UUID> processedTargets = new HashSet<>();
-
-        // Process dirty players for each viewer
-        outer:
-        for (ServerPlayer viewer : onlinePlayers) {
-            UUID viewerId = viewer.getUUID();
-            TabPlayerState viewerState = playerStates.get(viewerId);
-            RenderedTabState renderedState = renderedStates.get(viewerId);
-
-            if (viewerState == null || renderedState == null) continue;
-
-            // 1. Viewer-specific features (header/footer, objectives)
+        List<UUID> dirty = new ArrayList<>();
+        for (ServerPlayer player : onlinePlayers) {
+            var state = playerStates.get(player.getUUID());
+            if (state == null || !hasViewerRelevantDirtyFlags(state)) continue;
+            dirty.add(player.getUUID());
             for (TablistFeature feature : features) {
-                feature.updatePlayer(viewer, viewerState, renderedState, packetAdapter, animationRegistry);
+                feature.updatePlayer(player, state, renderedStates.get(player.getUUID()), packetAdapter, animationRegistry);
             }
+        }
+        for (UUID target : dirty) {
+            for (ServerPlayer viewer : onlinePlayers) {
+                if (!target.equals(viewer.getUUID())) pendingQueue.add(new QueuedUpdate(viewer.getUUID(), target));
+            }
+            playerStates.get(target).clearDirtyFlags();
+        }
 
-            // 2. Viewer -> Target features (only dirty targets)
-            Map<UUID, ViewerTargetState> targetsForViewer = viewerTargetStates.computeIfAbsent(viewerId, k -> new ConcurrentHashMap<>());
-
-            for (UUID targetId : dirtyTargetIds) {
-                if (targetId.equals(viewerId)) continue;
-                TabPlayerState targetState = playerStates.get(targetId);
-                if (targetState == null) continue;
-
-                ServerPlayer target = server.getPlayerList().getPlayer(targetId);
-                if (target == null) continue;
-
-                ViewerTargetState viewerTargetState = targetsForViewer.computeIfAbsent(targetId, k -> new ViewerTargetState(viewerId, targetId));
-                EnumSet<TabDirtyFlag> targetFlags = targetState.snapshotDirtyFlags();
-
-                int sent = processViewerTargetWithFlags(viewer, target, viewerState, targetState, viewerTargetState, targetFlags, budget);
-                budget -= sent;
-                processedTargets.add(targetId);
-
-                if (budget <= 0) {
-                    // Enqueue REMAINING targets (not processedTargets) for each viewer
-                    for (UUID rid : dirtyTargetIds) {
-                        if (rid.equals(viewerId) || processedTargets.contains(rid)) continue;
-                        pendingQueue.add(new QueuedUpdate(viewerId, rid));
-                    }
-                    break outer;
+        while (budget-- > 0 && !pendingQueue.isEmpty()) {
+            var pair = pendingQueue.removeFirst();
+            var viewer = server.getPlayerList().getPlayer(pair.viewerId);
+            var target = server.getPlayerList().getPlayer(pair.targetId);
+            var viewerState = playerStates.get(pair.viewerId);
+            var targetState = playerStates.get(pair.targetId);
+            if (viewer == null || target == null || viewerState == null || targetState == null) continue;
+            var sent = viewerTargetStates.get(pair.viewerId).computeIfAbsent(pair.targetId,
+                    id -> new ViewerTargetState(pair.viewerId, id));
+            // Deferred pairs render current values. Per-viewer caches suppress unchanged packets.
+            targetState.withFullRefresh(() -> {
+                for (TablistFeature feature : features) {
+                    feature.updateViewerTarget(viewer, target, viewerState, targetState, sent, packetAdapter, animationRegistry);
                 }
-            }
+            });
         }
-
-        // Only clear flags for targets actually processed (not queued)
-        for (UUID pid : processedTargets) {
-            TabPlayerState state = playerStates.get(pid);
-            if (state != null) {
-                state.clearDirtyFlags();
-            }
-        }
-
-        if (budget <= 0) {
-            LOGGER.debug("Tablist packet budget exhausted ({}), {} queued", maxUpdatesPerTick, pendingQueue.size());
-        }
-    }
-
-    private int processViewerTargetPair(ServerPlayer viewer, ServerPlayer target, TabPlayerState targetState, int budget) {
-        UUID viewerId = viewer.getUUID();
-        TabPlayerState viewerState = playerStates.get(viewerId);
-        if (viewerState == null) return 0;
-
-        Map<UUID, ViewerTargetState> targetsForViewer = viewerTargetStates.computeIfAbsent(viewerId, k -> new ConcurrentHashMap<>());
-        ViewerTargetState vts = targetsForViewer.computeIfAbsent(target.getUUID(), k -> new ViewerTargetState(viewerId, target.getUUID()));
-        EnumSet<TabDirtyFlag> flags = targetState.snapshotDirtyFlags();
-
-        return processViewerTargetWithFlags(viewer, target, viewerState, targetState, vts, flags, budget);
-    }
-
-    private int processViewerTargetWithFlags(ServerPlayer viewer, ServerPlayer target,
-                                              TabPlayerState viewerState, TabPlayerState targetState,
-                                              ViewerTargetState vts, EnumSet<TabDirtyFlag> flags,
-                                              int budget) {
-        // One viewer-target pair = ONE unit of work, regardless of how many features run.
-        // Budget is max pairs per tick, not max feature calls.
-        for (TablistFeature feature : features) {
-            feature.updateViewerTarget(viewer, target, viewerState, targetState, vts, packetAdapter, animationRegistry);
-        }
-        return 1;
     }
 
     private boolean hasViewerRelevantDirtyFlags(TabPlayerState state) {
@@ -201,6 +116,8 @@ public class TablistUpdateCoordinator {
         if (stateResolver != null) {
             stateResolver.hydrate(player, state);
         }
+        // A new viewer also needs the display names and teams of existing players.
+        playerStates.values().forEach(existing -> existing.markDirty(TabDirtyFlag.FULL));
         playerStates.put(uuid, state);
         renderedStates.put(uuid, new RenderedTabState(uuid));
         viewerTargetStates.put(uuid, new ConcurrentHashMap<>());
@@ -228,7 +145,6 @@ public class TablistUpdateCoordinator {
         renderedStates.clear();
         viewerTargetStates.clear();
         pendingQueue.clear();
-        backlogSize = 0;
     }
 
     public TabPlayerState getPlayerState(UUID uuid) {
@@ -247,15 +163,5 @@ public class TablistUpdateCoordinator {
         return pendingQueue.size();
     }
 
-    private static class QueuedUpdate {
-        final UUID viewerId;
-        final UUID targetId;
-        final long enqueuedAtMs;
-
-        QueuedUpdate(UUID viewerId, UUID targetId) {
-            this.viewerId = viewerId;
-            this.targetId = targetId;
-            this.enqueuedAtMs = System.currentTimeMillis();
-        }
-    }
+    private record QueuedUpdate(UUID viewerId, UUID targetId) {}
 }

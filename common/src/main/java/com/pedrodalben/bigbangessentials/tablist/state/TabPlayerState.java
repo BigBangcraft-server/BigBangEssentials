@@ -104,6 +104,17 @@ public class TabPlayerState {
         }
     }
     
+    public void withFullRefresh(Runnable render) {
+        synchronized (dirtyFlags) {
+            boolean added = dirtyFlags.add(TabDirtyFlag.FULL);
+            try {
+                render.run();
+            } finally {
+                if (added) dirtyFlags.remove(TabDirtyFlag.FULL);
+            }
+        }
+    }
+
     public boolean hasDirtyFlag(TabDirtyFlag flag) {
         synchronized (dirtyFlags) {
             return dirtyFlags.contains(flag) || dirtyFlags.contains(TabDirtyFlag.FULL);

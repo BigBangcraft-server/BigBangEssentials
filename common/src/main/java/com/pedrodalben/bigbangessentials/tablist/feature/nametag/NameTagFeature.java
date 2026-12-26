@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.Objects;
 
 public class NameTagFeature implements TablistFeature {
+    private final java.util.Map<java.util.UUID, ViewerTargetState> selfTeams = new java.util.HashMap<>();
     private boolean enabled = true;
     private CompiledTabTemplate prefixFormat;
     private CompiledTabTemplate suffixFormat;
@@ -49,7 +50,10 @@ public class NameTagFeature implements TablistFeature {
 
     @Override
     public void updatePlayer(ServerPlayer player, TabPlayerState state, RenderedTabState renderedState, 
-                             TabPacketAdapter packetAdapter, TabAnimationRegistry animationRegistry) {}
+                             TabPacketAdapter packetAdapter, TabAnimationRegistry animationRegistry) {
+        var self = selfTeams.computeIfAbsent(player.getUUID(), id -> new ViewerTargetState(id, id));
+        updateViewerTarget(player, player, state, state, self, packetAdapter, animationRegistry);
+    }
 
     @Override
     public void updateViewerTarget(ServerPlayer viewer, ServerPlayer target, 
@@ -64,8 +68,8 @@ public class NameTagFeature implements TablistFeature {
 
         String teamName = sortingFeature.generateSortString(target, targetState);
         
-        String pText = prefixFormat.render(target, animationRegistry);
-        String sText = suffixFormat.render(target, animationRegistry);
+        String pText = prefixFormat.render(target, animationRegistry, true);
+        String sText = suffixFormat.render(target, animationRegistry, true);
         
         String prefix = targetState.getPrefix() != null ? targetState.getPrefix() : "";
         String suffix = targetState.getSuffix() != null ? targetState.getSuffix() : "";
@@ -73,8 +77,8 @@ public class NameTagFeature implements TablistFeature {
         String afk = targetState.isAfk() ? afkFormat : "";
         
         String rawName = targetState.getDisplayNameSource(true);
-        pText = pText.replace("{prefix}", prefix).replace("{tag}", tag).replace("{name}", rawName).replace("&", "§");
-        sText = sText.replace("{suffix}", suffix).replace("{afk}", afk).replace("{name}", rawName).replace("&", "§");
+        pText = pText.replace("{prefix}", prefix).replace("{suffix}", suffix).replace("{afk}", afk).replace("{tag}", tag).replace("{name}", rawName).replace("&", "§");
+        sText = sText.replace("{suffix}", suffix).replace("{prefix}", prefix).replace("{tag}", tag).replace("{afk}", afk).replace("{name}", rawName).replace("&", "§");
         
         Component pComponent = Component.literal(pText);
         Component sComponent = Component.literal(sText);
@@ -94,16 +98,13 @@ public class NameTagFeature implements TablistFeature {
             viewerTargetState.setLastTeam(teamName, pComponent, sComponent);
         }
 
-        if (hasSortDirty) {
-            int listOrder = sortingFeature.generateListOrder(targetState);
-            packetAdapter.setListOrder(target, listOrder);
-            packetAdapter.updateListOrder(viewer, target.getUUID(), listOrder);
-        }
+        // 1.21.1 sorts by team name. Re-adding the entry resets its display name.
     }
-    
+
     @Override
     public void onQuit(ServerPlayer player, TabPacketAdapter packetAdapter) {
         // Remove all scoreboard teams sent to this viewer to prevent memory leak.
+        selfTeams.remove(player.getUUID());
         packetAdapter.clearViewerTeams(player);
     }
 }

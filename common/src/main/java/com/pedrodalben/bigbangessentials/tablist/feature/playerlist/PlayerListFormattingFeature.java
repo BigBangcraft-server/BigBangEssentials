@@ -64,6 +64,7 @@ public class PlayerListFormattingFeature implements TablistFeature {
         // Self-view: player must see their own display name update in the tablist.
         // The viewer-target loop skips self (targetId.equals(viewerId)), so handle it here.
         if (!enabled) return;
+        if (state.isVanished()) lastSelfDisplayNames.remove(player.getUUID());
         if (!state.hasDirtyFlag(TabDirtyFlag.PLAYER_LIST_NAME)) return;
 
         Component displayName = buildDisplayName(player, state);
@@ -92,10 +93,14 @@ public class PlayerListFormattingFeature implements TablistFeature {
         }
     }
 
-    /** Resolve template, replace placeholders, return Component. Shared by self-view and viewer-target. */
+    @Override
+    public void onQuit(ServerPlayer player, TabPacketAdapter adapter) {
+        lastSelfDisplayNames.remove(player.getUUID());
+    }
+
     private Component buildDisplayName(ServerPlayer player, TabPlayerState state) {
         CompiledTabTemplate template = resolveTemplate(player, state);
-        String text = template.render(player, null); // animations already resolved per-tick elsewhere
+        String text = template.render(player, null, true); // animations already resolved per-tick elsewhere
 
         String prefix = state.getPrefix() != null ? state.getPrefix() : "";
         String suffix = state.getSuffix() != null ? state.getSuffix() : "";
