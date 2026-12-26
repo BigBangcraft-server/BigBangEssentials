@@ -144,7 +144,7 @@ final class Edges {
     var id = p.method_5667();
     var s = p.method_5682();
     if (!UUID.nameUUIDFromBytes("OfflinePlayer:AsaSol".getBytes()).equals(id)
-        || GemsApi.salesEnabled()
+        || GemsApi.salesEnabled() != java.nio.file.Files.exists(java.nio.file.Path.of("two-accounts"))
         || !java.nio.file.Files.exists(java.nio.file.Path.of("private-lab")))
       throw new AssertionError();
     Cases.run(p, command);
@@ -177,6 +177,7 @@ final class Edges {
         if (changed != 1 || GemsApi.wings(id).contains("wing_14")) throw new AssertionError();
         revoked = s.method_3780();
         log("revoked sqlite tick=" + revoked + " walk=" + p.method_45325(class_5134.field_23719));
+        if (GemsApi.salesEnabled()) return;
         Leaderboards.submit(
                 "safari",
                 "captures",

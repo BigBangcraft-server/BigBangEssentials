@@ -204,6 +204,7 @@ public class Cases {
             p.method_5738("bbg_league_active");
           }
         log("restored=" + check.invoke(null, p, key));
+        if (java.nio.file.Files.exists(java.nio.file.Path.of("two-accounts"))) break;
         Leaderboards.submit(
                 "fishing",
                 "catches",

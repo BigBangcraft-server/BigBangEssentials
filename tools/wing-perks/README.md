@@ -1,3 +1,5 @@
+> Para a política multiplayer e a lista de ativação por ID, consultar [MULTIPLAYER.md](MULTIPLAYER.md). O histórico abaixo descreve o ensaio individual.
+
 # Asas • proposta de integração após 1.0.14
 
 Bases Vitrine 1630, Essentials 9e4933bd e Addons 957a721. Minecraft 1.21.1 Fabric, Cobblemon 1.8.4F. Todos os modelos custam 50 gemas. Nenhum benefício está ativo ou anunciado. O arquivo test.properties fica fora dos recursos. A política do ensaio Fabric usa wing-lab.properties dentro do JAR.
