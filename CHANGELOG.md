@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Add an opt-in server allowlist for the signed wing_01 visual pilot. No new store product or entitlement.
+
 - Prevent fishing rods from hooking or pulling players when either player is in a Fabric noPush region, including existing lines crossing the boundary.
 
 - Add per-ID multiplayer wing benefits with individual receipt checks, approved spawn bands and combat vetoes. Ranked fishing and payments remain unchanged.

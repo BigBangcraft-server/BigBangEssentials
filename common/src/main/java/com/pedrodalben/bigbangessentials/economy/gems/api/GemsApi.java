@@ -41,6 +41,12 @@ public final class GemsApi {
         return java.util.concurrent.CompletableFuture.supplyAsync(() -> wings(player));
     }
 
+    /** Presentation only. No extra SKU, sale, right, selection or receipt. */
+    public static boolean allowsWingOverlay(int schema, String id) {
+        return schema == 1 && "wing_01".equals(id) && isWing(id)
+                && Boolean.getBoolean("bigbangessentials.content.wingPilot");
+    }
+
     public static boolean isWing(String id) {
         return id != null && id.matches("wing_(0[1-9]|1[0-5])");
     }
