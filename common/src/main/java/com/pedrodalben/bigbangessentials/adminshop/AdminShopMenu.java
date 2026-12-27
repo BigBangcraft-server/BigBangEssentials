@@ -250,9 +250,11 @@ public final class AdminShopMenu {
             values.put("stock_display", product.stock < 0 ? "∞" : String.valueOf(remaining));
             values.put("stock_remaining", String.valueOf(remaining));
 
-            long used = AdminShopManager.getInstance().state.limits.getOrDefault(c.player().getUUID() + ":" + productId, 0L);
-            long limitLeft = product.limit < 0 ? -1 : Math.max(0, product.limit - used);
-            values.put("limit_display", product.limit < 0 ? "Sem limite" : limitLeft + "/" + product.limit);
+            long used = DailySales.used(AdminShopManager.getInstance().state, c.player().getUUID(), product);
+            long limit = product.saleLimit();
+            long limitLeft = limit < 0 ? -1 : Math.max(0, limit - used);
+            String label = product.dailySellLimit >= 0 ? "Venda hoje (Brasília) " : "";
+            values.put("limit_display", limit < 0 ? "Sem limite" : label + limitLeft + "/" + limit);
             values.put("limit_remaining", String.valueOf(limitLeft));
 
             values.put("buy_enabled", product.buyEnabled && product.buyPrice != null);

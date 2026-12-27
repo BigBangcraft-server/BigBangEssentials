@@ -60,6 +60,9 @@ public final class AdminShopConfig {
         public boolean sellEnabled = true;
         public long stock = -1;
         public long limit = -1;
+        public long dailySellLimit = -1;
+
+        long saleLimit() { return dailySellLimit >= 0 ? dailySellLimit : limit; }
         public String permission;
         public String command;
         public int page = 1;
@@ -122,6 +125,15 @@ public final class AdminShopConfig {
             AdminShopCatalogV2 catalog = AdminShopCatalogLoader.load();
             AdminShopConfig config = fromCatalog(catalog);
             config.basicMoney = catalog.basicMoney;
+            if (config.basicMoney) {
+                try {
+                    DailySales.configure(config);
+                } catch (Exception invalid) {
+                    LOGGER.error("Invalid bigmon-daily-sales.json. Disabling the money store.", invalid);
+                    config.stores.remove("money");
+                    config.index();
+                }
+            }
             return config;
         } catch (Exception e) {
             LOGGER.error("Failed to load adminshop config", e);

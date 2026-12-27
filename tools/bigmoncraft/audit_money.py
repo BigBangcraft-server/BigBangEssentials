@@ -28,7 +28,12 @@ def check(jars):
     forbidden = {r["item"] for r in rows if r["categoria"] in BLOCKED}
     profile = json.loads(PROFILE.read_text(), parse_float=Decimal)
     costs, payouts, seen = {}, {}, set()
-    for p in profile["products"].values():
+    caps = json.loads(PROFILE.with_name("bigmon-daily-sales.json").read_text())
+    assert caps.keys() <= profile["products"].keys()
+    for sku, p in profile["products"].items():
+        assert p.get("limit", -1) == -1, sku
+        if sku in caps:
+            assert p["sellEnabled"] and type(caps[sku]) is int and caps[sku] > 0, sku
         item = p["itemId"]
         assert item not in forbidden | seen, item
         seen.add(item)
@@ -40,8 +45,6 @@ def check(jars):
                 value = Fraction(p["price"][direction])
                 assert value > 0 and (value * 100).denominator == 1
                 prices[item] = value
-        if item in payouts:
-            assert p["limit"] == 512
 
     tags = defaultdict(list)
     recipes = []

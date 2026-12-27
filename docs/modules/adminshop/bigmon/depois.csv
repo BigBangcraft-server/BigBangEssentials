@@ -1,47 +1,59 @@
-categoria,sku,item,nome,compra,venda,limite
-bmc_captura,bmc_poke_ball,cobblemon:poke_ball,Pokébola,32.0,,-1
-bmc_captura,bmc_great_ball,cobblemon:great_ball,Bola Grande,64.0,,-1
-bmc_captura,bmc_red_apricorn,cobblemon:red_apricorn,Bolota Vermelha,12.0,0.2,512
-bmc_captura,bmc_blue_apricorn,cobblemon:blue_apricorn,Bolota Azul,16.0,0.25,512
-bmc_cura,bmc_potion,cobblemon:potion,Poção,12.0,,-1
-bmc_cura,bmc_antidote,cobblemon:antidote,Antídoto,10.0,,-1
-bmc_cura,bmc_berry_juice,cobblemon:berry_juice,Suco de Baga,14.0,,-1
-bmc_cura,bmc_oran_berry,cobblemon:oran_berry,Baga Oran,5.0,0.15,512
-bmc_cura,bmc_pecha_berry,cobblemon:pecha_berry,Baga Pecha,5.0,0.15,512
-bmc_blocos,bmc_cobblestone,minecraft:cobblestone,Pedregulho,2.0,,-1
-bmc_blocos,bmc_cobbled_deepslate,minecraft:cobbled_deepslate,Ardósia pedregosa,3.0,,-1
-bmc_blocos,bmc_stone_bricks,minecraft:stone_bricks,Tijolos de pedra,4.0,,-1
-bmc_blocos,bmc_bricks,minecraft:bricks,Tijolos,8.0,,-1
-bmc_blocos,bmc_polished_andesite,minecraft:polished_andesite,Andesito polido,4.0,,-1
-bmc_blocos,bmc_mossy_cobblestone,minecraft:mossy_cobblestone,Pedregulho musgoso,5.0,,-1
-bmc_blocos,bmc_tuff,minecraft:tuff,Tufo,3.0,,-1
-bmc_blocos,bmc_dirt,minecraft:dirt,Terra,2.0,,-1
-bmc_decor,bmc_flower_pot,minecraft:flower_pot,Vaso de flores,8.0,,-1
-bmc_decor,bmc_candle,minecraft:candle,Vela,6.0,,-1
-bmc_decor,bmc_jack_o_lantern,minecraft:jack_o_lantern,Abóbora de Halloween,10.0,,-1
-bmc_decor,bmc_oak_leaves,minecraft:oak_leaves,Folhas de carvalho,3.0,,-1
-bmc_decor,bmc_birch_leaves,minecraft:birch_leaves,Folhas de bétula,3.0,,-1
-bmc_decor,bmc_vine,minecraft:vine,Trepadeiras,5.0,,-1
-bmc_minerais,bmc_copper_ingot,minecraft:copper_ingot,Barra de cobre,16.0,0.75,512
-bmc_minerais,bmc_iron_ingot,minecraft:iron_ingot,Barra de ferro,,1.5,512
-bmc_minerais,bmc_coal,minecraft:coal,Carvão,,0.5,512
-bmc_minerais,bmc_amethyst_shard,minecraft:amethyst_shard,Fragmento de ametista,,0.25,512
-bmc_minerais,bmc_lapis_lazuli,minecraft:lapis_lazuli,Lápis-lazúli,,0.35,512
+categoria,sku,item,nome,compra,venda,limite_venda_dia
+bmc_captura,bmc_poke_ball,cobblemon:poke_ball,Pokébola,32.0,,
+bmc_captura,bmc_great_ball,cobblemon:great_ball,Bola Grande,64.0,,
+bmc_captura,bmc_red_apricorn,cobblemon:red_apricorn,Bolota Vermelha,12.0,0.2,
+bmc_captura,bmc_blue_apricorn,cobblemon:blue_apricorn,Bolota Azul,16.0,0.25,
+bmc_cura,bmc_potion,cobblemon:potion,Poção,12.0,,
+bmc_cura,bmc_antidote,cobblemon:antidote,Antídoto,10.0,,
+bmc_cura,bmc_berry_juice,cobblemon:berry_juice,Suco de Baga,14.0,,
+bmc_cura,bmc_oran_berry,cobblemon:oran_berry,Baga Oran,5.0,0.15,
+bmc_cura,bmc_pecha_berry,cobblemon:pecha_berry,Baga Pecha,5.0,0.15,
+bmc_blocos,bmc_cobblestone,minecraft:cobblestone,Pedregulho,2.0,,
+bmc_blocos,bmc_cobbled_deepslate,minecraft:cobbled_deepslate,Ardósia pedregosa,3.0,,
+bmc_blocos,bmc_stone_bricks,minecraft:stone_bricks,Tijolos de pedra,4.0,,
+bmc_blocos,bmc_bricks,minecraft:bricks,Tijolos,8.0,,
+bmc_blocos,bmc_polished_andesite,minecraft:polished_andesite,Andesito polido,4.0,,
+bmc_blocos,bmc_mossy_cobblestone,minecraft:mossy_cobblestone,Pedregulho musgoso,5.0,,
+bmc_blocos,bmc_tuff,minecraft:tuff,Tufo,3.0,,
+bmc_blocos,bmc_dirt,minecraft:dirt,Terra,2.0,,
+bmc_blocos,bmc_oak_log,minecraft:oak_log,Tronco de carvalho,6.0,,
+bmc_blocos,bmc_spruce_log,minecraft:spruce_log,Tronco de pinheiro,6.0,,
+bmc_blocos,bmc_glass,minecraft:glass,Vidro,7.0,,
+bmc_blocos,bmc_sandstone,minecraft:sandstone,Arenito,12.0,,
+bmc_blocos,bmc_terracotta,minecraft:terracotta,Terracota,18.0,,
+bmc_blocos,bmc_white_concrete,minecraft:white_concrete,Concreto branco,9.0,,
+bmc_decor,bmc_flower_pot,minecraft:flower_pot,Vaso de flores,8.0,,
+bmc_decor,bmc_candle,minecraft:candle,Vela,6.0,,
+bmc_decor,bmc_jack_o_lantern,minecraft:jack_o_lantern,Abóbora de Halloween,10.0,,
+bmc_decor,bmc_oak_leaves,minecraft:oak_leaves,Folhas de carvalho,3.0,,
+bmc_decor,bmc_birch_leaves,minecraft:birch_leaves,Folhas de bétula,3.0,,
+bmc_decor,bmc_vine,minecraft:vine,Trepadeiras,5.0,,
+bmc_decor,bmc_chain,minecraft:chain,Corrente,24.0,,
+bmc_decor,bmc_blue_candle,minecraft:blue_candle,Vela azul,12.0,,
+bmc_decor,bmc_red_candle,minecraft:red_candle,Vela vermelha,12.0,,
+bmc_decor,bmc_azalea_leaves,minecraft:azalea_leaves,Folhas de azaleia,4.0,,
+bmc_decor,bmc_spruce_leaves,minecraft:spruce_leaves,Folhas de pinheiro,3.0,,
+bmc_decor,bmc_glow_lichen,minecraft:glow_lichen,Líquen brilhante,4.0,,
+bmc_minerais,bmc_copper_ingot,minecraft:copper_ingot,Barra de cobre,16.0,0.75,384
+bmc_minerais,bmc_iron_ingot,minecraft:iron_ingot,Barra de ferro,,1.5,256
+bmc_minerais,bmc_coal,minecraft:coal,Carvão,,0.5,
+bmc_minerais,bmc_amethyst_shard,minecraft:amethyst_shard,Fragmento de ametista,,0.25,
+bmc_minerais,bmc_lapis_lazuli,minecraft:lapis_lazuli,Lápis-lazúli,,0.35,
 bmc_minerais,bmc_redstone,minecraft:redstone,Pó de redstone,,0.2,512
-bmc_drops,bmc_rotten_flesh,minecraft:rotten_flesh,Carne podre,,0.05,512
-bmc_drops,bmc_bone,minecraft:bone,Osso,,0.1,512
-bmc_drops,bmc_string,minecraft:string,Linha,,0.1,512
+bmc_drops,bmc_rotten_flesh,minecraft:rotten_flesh,Carne podre,,0.05,1024
+bmc_drops,bmc_bone,minecraft:bone,Osso,,0.1,768
+bmc_drops,bmc_string,minecraft:string,Linha,,0.1,768
 bmc_drops,bmc_spider_eye,minecraft:spider_eye,Olho de aranha,,0.15,512
 bmc_drops,bmc_feather,minecraft:feather,Pena,,0.1,512
-bmc_drops,bmc_leather,minecraft:leather,Couro,,0.3,512
+bmc_drops,bmc_leather,minecraft:leather,Couro,,0.3,384
 bmc_campo,bmc_wheat,minecraft:wheat,Trigo,,0.15,512
-bmc_campo,bmc_carrot,minecraft:carrot,Cenoura,,0.1,512
-bmc_campo,bmc_potato,minecraft:potato,Batata,,0.1,512
-bmc_campo,bmc_sugar_cane,minecraft:sugar_cane,Cana-de-açúcar,,0.05,512
+bmc_campo,bmc_carrot,minecraft:carrot,Cenoura,,0.1,768
+bmc_campo,bmc_potato,minecraft:potato,Batata,,0.1,768
+bmc_campo,bmc_sugar_cane,minecraft:sugar_cane,Cana-de-açúcar,,0.05,1024
 bmc_campo,bmc_pumpkin,minecraft:pumpkin,Abóbora,,0.2,512
-bmc_campo,bmc_wheat_seeds,minecraft:wheat_seeds,Sementes de trigo,2.0,,-1
-bmc_comida,bmc_bread,minecraft:bread,Pão,4.0,,-1
-bmc_comida,bmc_apple,minecraft:apple,Maçã,5.0,,-1
-bmc_comida,bmc_baked_potato,minecraft:baked_potato,Batata assada,4.0,,-1
-bmc_comida,bmc_cooked_chicken,minecraft:cooked_chicken,Frango assado,6.0,,-1
-bmc_comida,bmc_cooked_beef,minecraft:cooked_beef,Filé,9.0,,-1
+bmc_campo,bmc_wheat_seeds,minecraft:wheat_seeds,Sementes de trigo,2.0,,
+bmc_comida,bmc_bread,minecraft:bread,Pão,4.0,,
+bmc_comida,bmc_apple,minecraft:apple,Maçã,5.0,,
+bmc_comida,bmc_baked_potato,minecraft:baked_potato,Batata assada,4.0,,
+bmc_comida,bmc_cooked_chicken,minecraft:cooked_chicken,Frango assado,6.0,,
+bmc_comida,bmc_cooked_beef,minecraft:cooked_beef,Filé,9.0,,

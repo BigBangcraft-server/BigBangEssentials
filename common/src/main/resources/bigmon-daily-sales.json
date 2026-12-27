@@ -1,0 +1,16 @@
+{
+  "bmc_iron_ingot": 256,
+  "bmc_copper_ingot": 384,
+  "bmc_redstone": 512,
+  "bmc_rotten_flesh": 1024,
+  "bmc_bone": 768,
+  "bmc_string": 768,
+  "bmc_spider_eye": 512,
+  "bmc_feather": 512,
+  "bmc_leather": 384,
+  "bmc_wheat": 512,
+  "bmc_carrot": 768,
+  "bmc_potato": 768,
+  "bmc_sugar_cane": 1024,
+  "bmc_pumpkin": 512
+}

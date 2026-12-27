@@ -146,8 +146,10 @@ public final class AdminShopTransactionService {
         String tx = UUID.randomUUID().toString();
         String economicKey = "adminshop:" + (buy ? "buy:" : "sell:") + tx;
 
-        return manager.sql.reserveTransactionAsync(tx, player.getUUID(), productId, operation, finalQuantity, totalPrice, currency, economicKey, product.stock, product.limit)
+        return manager.sql.reserveTransactionAsync(tx, player.getUUID(), productId, operation, finalQuantity, totalPrice, currency, economicKey, product.stock, product.limit, product.dailySellLimit)
                 .thenCompose(reserve -> {
+                    if (reserve.sales() != null && (!reserve.success() || quote == null))
+                        manager.state.sales.put(player.getUUID() + ":" + productId, reserve.sales());
                     if (!reserve.success()) {
                         return CompletableFuture.completedFuture(fail(reserve.reason()));
                     }
@@ -162,7 +164,7 @@ public final class AdminShopTransactionService {
                     Prepared prepared = new Prepared(player, productId, product, operation, buy, currency, totalPrice, stack.copy(), tx,
                             economicKey, reserve.used(), reserve.remaining(), reserve.demand(),
                             product.limit >= 0, product.stock >= 0, true,
-                            product.stock >= 0 ? "RESERVED" : "NOT_APPLICABLE", new Object(), finalQuantity);
+                            product.stock >= 0 ? "RESERVED" : "NOT_APPLICABLE", new Object(), finalQuantity, reserve.sales());
 
                     CompletableFuture<Long> oldGems = "gems".equals(currency)
                             ? gems.getBalanceAsync(player.getUUID()).thenApply(balance -> balance.totalBalance())
@@ -188,7 +190,7 @@ public final class AdminShopTransactionService {
         Prepared sale = new Prepared(player, id, product, Operation.SELL, false, "money", total,
                 stack, tx, key,
                 reserve.used(), reserve.remaining(), reserve.demand(), product.limit >= 0, product.stock >= 0, true,
-                "NOT_APPLICABLE", new Object(), quantity);
+                "NOT_APPLICABLE", new Object(), quantity, reserve.sales());
         return onServer(player, () -> {
             boolean valid = InventorySale.online(player) && manager.config().product(id) == product
                     && InventorySale.quote(player).lines().contains(quote)
@@ -199,6 +201,7 @@ public final class AdminShopTransactionService {
                     .filter(candidate -> InventorySale.plain(candidate) && ItemStack.isSameItemSameComponents(candidate, stack))
                     .toList();
             if (matching.stream().mapToInt(ItemStack::getCount).sum() != quote.available()) return false;
+            if (reserve.sales() != null) manager.state.sales.put(player.getUUID() + ":" + id, reserve.sales());
             if (product.limit >= 0) manager.state.limits.put(player.getUUID() + ":" + id, reserve.used());
             manager.state.demand.put(id, reserve.demand());
             int remaining = quantity;
@@ -333,6 +336,8 @@ public final class AdminShopTransactionService {
             boolean ok = Boolean.TRUE.equals(item.getNow(false)) && Boolean.TRUE.equals(state.getNow(false)) && Boolean.TRUE.equals(money.getNow(false));
             AdminShopAuditStatus status = ok ? AdminShopAuditStatus.ROLLED_BACK : AdminShopAuditStatus.RECONCILIATION_REQUIRED;
             if (ok) {
+                if (p.sales != null) manager.state.sales.replace(p.player.getUUID() + ":" + p.productId,
+                        p.sales, p.sales.withUnits(p.sales.units() - p.quantity));
                 LOGGER.info("AdminShop transaction compensation [tx={} player={} product={} op={}]: status={} failure={}", p.tx, p.player.getUUID(), p.productId, p.operation, status, reason);
             } else {
                 LOGGER.error("AdminShop transaction compensation [tx={} player={} product={} op={}]: status={} failure={}", p.tx, p.player.getUUID(), p.productId, p.operation, status, reason, error);
@@ -481,7 +486,7 @@ public final class AdminShopTransactionService {
     record Prepared(ServerPlayer player, String productId, AdminShopConfig.Product product, Operation operation, boolean buy,
                             String currency, BigDecimal price, ItemStack stack, String tx, String economicKey, long oldUsed,
                             long oldRemaining, long oldDemand, boolean hadLimit, boolean hadRemaining, boolean hadDemand,
-                            String stockStage, Object lock, int quantity) {}
+                            String stockStage, Object lock, int quantity, DailySales sales) {}
     private record Finance(EconomyOperationReceipt receipt, UUID reservation, boolean captured) {}
     private record ItemOutcome(boolean success, boolean applied, int amount, boolean command) {}
     private static final class FinanceFailure extends SagaFailure {

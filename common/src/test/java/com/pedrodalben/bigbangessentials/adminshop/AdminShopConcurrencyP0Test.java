@@ -296,4 +296,57 @@ class AdminShopConcurrencyP0Test {
         assertEquals(3L, state.limits.values().iterator().next());
         assertEquals(7L, state.demand.get("existing_item"));
     }
+
+    private static AdminShopSqlStore at(String instant) {
+        return new AdminShopSqlStore(java.time.Clock.fixed(java.time.Instant.parse(instant), java.time.ZoneOffset.UTC));
+    }
+
+    private static CompletableFuture<AdminShopSqlStore.ReserveResult> sell(
+            AdminShopSqlStore store, UUID player, String tx, int count, long cap) {
+        return store.reserveTransactionAsync(tx, player, "bmc_copper_ingot", AdminShopTransactionService.Operation.SELL,
+                count, java.math.BigDecimal.TEN, "money", "sell:" + tx, -1, -1, cap);
+    }
+
+    @Test void dailySalesCountExistingReceiptsButLeaveLifetimeCountersUntouched() {
+        var before = at("2026-12-27T02:59:59.999Z");
+        var after = at("2026-12-27T03:00:00Z");
+        var player = UUID.randomUUID();
+        String key = player + ":bmc_copper_ingot";
+        var buy = AdminShopTransactionService.Operation.BUY;
+        var sale = AdminShopTransactionService.Operation.SELL;
+        assertTrue(before.reserveTransactionAsync("legacy", player, "bmc_copper_ingot", sale, 4,
+                java.math.BigDecimal.TEN, "money", "legacy", -1, 512).join().success());
+        assertTrue(before.updateAudit("legacy", AdminShopAuditStatus.COMPLETED, null, "APPLIED",
+                "NOT_APPLICABLE", "APPLIED", "APPLIED", null));
+        assertTrue(before.reserveTransactionAsync("buy", player, "bmc_copper_ingot", buy, 64,
+                java.math.BigDecimal.TEN, "money", "buy", -1, -1, 5).join().success());
+        assertFalse(sell(before, player, "too_many", 2, 5).join().success());
+        assertTrue(sell(before, player, "last", 1, 5).join().success());
+        var state = new AdminShopManager.State();
+        assertEquals(AdminShopSqlStore.LoadResult.LOADED, before.loadResult(state, true));
+        assertEquals(5, state.sales.get(key).units());
+        assertEquals(4, state.limits.get(key));
+        assertTrue(sell(after, player, "next", 5, 5).join().success());
+        for (int i = 0; i < 2; i++)
+            assertTrue(after.releaseTransactionAsync("last", player, "bmc_copper_ingot", sale, 1, -1, -1, "cancel").join());
+        assertFalse(sell(after, player, "over", 1, 5).join().success());
+        assertTrue(sell(after, UUID.randomUUID(), "other", 5, 5).join().success());
+        assertTrue(after.releaseTransactionAsync("next", player, "bmc_copper_ingot", sale, 5, -1, -1, "cancel").join());
+        assertTrue(sell(after, player, "replacement", 5, 5).join().success());
+        after.loadResult(state, true);
+        assertEquals(5, state.sales.get(key).units());
+        assertEquals(4, state.limits.get(key));
+    }
+
+    @Test void parallelDailyReservationsAndDuplicateTxNeverDoubleCount() {
+        var store = new AdminShopSqlStore();
+        var player = UUID.randomUUID();
+        var left = sell(store, player, "left", 4, 6);
+        var right = sell(store, player, "right", 4, 6);
+        assertNotEquals(left.join().success(), right.join().success());
+        String winner = left.join().success() ? "left" : "right";
+        assertFalse(sell(store, player, winner, 1, 6).join().success());
+        assertTrue(sell(store, player, "remaining", 2, 6).join().success());
+        assertFalse(sell(store, player, "excess", 1, 6).join().success());
+    }
 }

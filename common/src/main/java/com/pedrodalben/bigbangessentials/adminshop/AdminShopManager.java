@@ -39,7 +39,7 @@ public final class AdminShopManager {
                 stateStatus = StateStatus.DATABASE_UNAVAILABLE;
             } else {
                 sql.migrateLegacyJsonIfNeeded();
-                AdminShopSqlStore.LoadResult result = sql.loadResult(state);
+                AdminShopSqlStore.LoadResult result = sql.loadResult(state, config.basicMoney);
                 switch (result) {
                     case LOADED -> stateStatus = StateStatus.READY;
                     case EMPTY -> {
@@ -217,12 +217,13 @@ public final class AdminShopManager {
     }
 
     private synchronized void loadState() {
-        state.remaining.clear(); state.limits.clear(); state.demand.clear(); state.processed.clear();
+        state.sales.clear(); state.remaining.clear(); state.limits.clear(); state.demand.clear(); state.processed.clear();
         try { if (!Files.exists(statePath())) return; try (Reader r = Files.newBufferedReader(statePath())) { State loaded = GSON.fromJson(r, State.class); if (loaded != null) { if (loaded.remaining != null) state.remaining.putAll(loaded.remaining); if (loaded.limits != null) state.limits.putAll(loaded.limits); if (loaded.demand != null) state.demand.putAll(loaded.demand); if (loaded.processed != null) state.processed.addAll(loaded.processed); } } }
         catch (Exception e) { LOGGER.error("Failed to load admin shop state; starting with empty runtime state", e); }
     }
     static final class State {
         final Map<String, Long> remaining = new java.util.concurrent.ConcurrentHashMap<>();
+        final transient Map<String, DailySales> sales = new java.util.concurrent.ConcurrentHashMap<>();
         final Map<String, Long> limits = new java.util.concurrent.ConcurrentHashMap<>();
         final Map<String, Long> demand = new java.util.concurrent.ConcurrentHashMap<>();
         final Set<String> processed = java.util.concurrent.ConcurrentHashMap.newKeySet();

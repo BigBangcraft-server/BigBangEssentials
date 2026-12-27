@@ -75,7 +75,7 @@ record InventorySale(List<Line> lines) {
             if (product == null || product.id == null || product.category == null || !counts.containsKey(product.itemId) || config.product(product.id) != product
                     || !store.categories.contains(product.category) || config.category(product.category) == null) continue;
             Line line = offer(product, counts.get(product.itemId),
-                    manager.state.limits.getOrDefault(player.getUUID() + ":" + product.id, 0L),
+                    DailySales.used(manager.state, player.getUUID(), product),
                     node -> PermissionAPI.hasPermission(player.getUUID(), node));
             if (line == null) continue;
             ItemStack sample = product.stack(1);
@@ -90,7 +90,7 @@ record InventorySale(List<Line> lines) {
         if (!p.sellEnabled || p.isCommand() || p.item != null || p.itemId == null || p.maxQuantity <= 0
                 || p.sellPrice == null || p.sellPrice.signum() <= 0 || available <= 0 || used < 0
                 || p.permission != null && !p.permission.isBlank() && !permission.test(p.permission)) return null;
-        int amount = p.limit < 0 ? available : (int) Math.min(available, Math.max(0, p.limit - used));
+        int amount = p.saleLimit() < 0 ? available : (int) Math.min(available, Math.max(0, p.saleLimit() - used));
         // Demand changes after a transaction, so only quote one batch for dynamic products.
         if (p.dynamic != null && p.dynamic.enabled) amount = Math.min(amount, p.maxQuantity);
         if (amount == 0) return null;

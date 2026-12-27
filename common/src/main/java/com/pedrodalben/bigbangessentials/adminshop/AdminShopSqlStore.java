@@ -37,7 +37,20 @@ public final class AdminShopSqlStore {
         ERROR
     }
 
-    public record ReserveResult(boolean success, String reason, long remaining, long used, long demand) {}
+    public record ReserveResult(boolean success, String reason, long remaining, long used, long demand, DailySales sales) {
+        public ReserveResult(boolean success, String reason, long remaining, long used, long demand) {
+            this(success, reason, remaining, used, demand, null);
+        }
+    }
+
+    private final java.time.Clock clock;
+    public AdminShopSqlStore() { this(java.time.Clock.systemUTC()); }
+    AdminShopSqlStore(java.time.Clock clock) { this.clock = clock; }
+
+    // Include pending and uncertain receipts until resolved. The original reservation time never changes.
+    private static final String SALES = " FROM adminshop_transaction_audit WHERE currency='money' AND operation='SELL'"
+            + " AND status NOT IN ('ROLLED_BACK','CANCELLED') AND created_at>=? AND created_at<?";
+
 
     static final class OptimisticLockConflictException extends RuntimeException {
         OptimisticLockConflictException(String message) { super(message); }
@@ -70,6 +83,10 @@ public final class AdminShopSqlStore {
     }
 
     LoadResult loadResult(AdminShopManager.State state) {
+        return loadResult(state, false);
+    }
+
+    LoadResult loadResult(AdminShopManager.State state, boolean dailySales) {
         Optional<DatabaseExecutor> optional = executor();
         if (optional.isEmpty()) return LoadResult.UNAVAILABLE;
         try {
@@ -77,6 +94,15 @@ public final class AdminShopSqlStore {
             List<Map.Entry<String, Long>> stocks = db.queryList("adminshop stocks", "SELECT product_id, remaining FROM adminshop_state", null, rs -> Map.entry(rs.getString(1), rs.getLong(2))).join();
             List<Limit> limits = db.queryList("adminshop limits", "SELECT player_uuid, product_id, used FROM adminshop_limits", null, rs -> new Limit(rs.getString(1) + ":" + rs.getString(2), rs.getLong(3))).join();
             List<Map.Entry<String, Long>> demand = db.queryList("adminshop demand", "SELECT product_id, demand FROM adminshop_demand", null, rs -> Map.entry(rs.getString(1), rs.getLong(2))).join();
+            if (dailySales) {
+                var day = DailySales.at(clock.millis());
+                List<Limit> today = db.queryList("adminshop daily sales",
+                        "SELECT player_uuid, product_id, SUM(quantity)" + SALES + " GROUP BY player_uuid, product_id",
+                        ps -> { ps.setLong(1, day.start()); ps.setLong(2, day.end()); },
+                        rs -> new Limit(rs.getString(1) + ":" + rs.getString(2), rs.getLong(3))).join();
+                state.sales.clear();
+                today.forEach(e -> state.sales.put(e.key, day.withUnits(e.value)));
+            }
             boolean hasRows = !stocks.isEmpty() || !limits.isEmpty() || !demand.isEmpty();
             if (hasRows) {
                 state.remaining.clear(); state.limits.clear(); state.demand.clear();
@@ -203,6 +229,14 @@ public final class AdminShopSqlStore {
             String txId, UUID player, String productId, AdminShopTransactionService.Operation operation,
             int quantity, BigDecimal price, String currency, String economicKey,
             long configStock, long configLimit) {
+        return reserveTransactionAsync(txId, player, productId, operation, quantity, price, currency, economicKey,
+                configStock, configLimit, -1);
+    }
+
+    CompletableFuture<ReserveResult> reserveTransactionAsync(
+            String txId, UUID player, String productId, AdminShopTransactionService.Operation operation,
+            int quantity, BigDecimal price, String currency, String economicKey,
+            long configStock, long configLimit, long dailySellLimit) {
         Optional<DatabaseExecutor> optional = executor();
         if (optional.isEmpty()) {
             return CompletableFuture.completedFuture(new ReserveResult(false, "§cO AdminShop está indisponível no momento.", -1, -1, -1));
@@ -210,6 +244,45 @@ public final class AdminShopSqlStore {
         return optional.get().transaction("adminshop.reserve", conn -> {
             boolean buy = operation == AdminShopTransactionService.Operation.BUY;
             String playerUuid = player.toString();
+
+            boolean daily = !buy && dailySellLimit >= 0 && "money".equals(currency);
+            if (daily) {
+                // Acquire a write lock even on the first sale. Concurrent reservations must see our audit row.
+                String lock = database.getType() == com.pedrodalben.bigbangessentials.database.DatabaseType.MYSQL
+                        ? "INSERT INTO adminshop_demand(product_id,demand) VALUES (?,0) ON DUPLICATE KEY UPDATE demand=demand"
+                        : "INSERT INTO adminshop_demand(product_id,demand) VALUES (?,0) ON CONFLICT(product_id) DO NOTHING";
+                try (PreparedStatement ps = conn.prepareStatement(lock)) {
+                    ps.setString(1, productId);
+                    ps.executeUpdate();
+                }
+            }
+            long now = clock.millis();
+            DailySales sales = null;
+            if (daily) {
+                try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM adminshop_transaction_audit WHERE tx_id=?")) {
+                    ps.setString(1, txId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) return new ReserveResult(false, "§cTransação já registrada.", -1, -1, -1);
+                    }
+                }
+                var day = DailySales.at(now);
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT COALESCE(SUM(quantity),0)" + SALES + " AND player_uuid=? AND product_id=?")) {
+                    ps.setLong(1, day.start());
+                    ps.setLong(2, day.end());
+                    ps.setString(3, playerUuid);
+                    ps.setString(4, productId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        rs.next();
+                        long used = rs.getLong(1);
+                        if (quantity > dailySellLimit - used) {
+                            return new ReserveResult(false, "§cLimite diário de venda atingido. Renova à meia-noite de Brasília.",
+                                    -1, -1, -1, day.withUnits(used));
+                        }
+                        sales = day.withUnits(used + quantity);
+                    }
+                }
+            }
 
             Long curRemaining = null;
             if (configStock >= 0) {
@@ -289,7 +362,6 @@ public final class AdminShopSqlStore {
                 ps.executeUpdate();
             }
 
-            long now = System.currentTimeMillis();
             String insAudit = "INSERT INTO adminshop_transaction_audit(tx_id,player_uuid,product_id,operation,currency,quantity,effective_price,status,economic_operation_key,item_stage,stock_stage,limit_stage,demand_stage,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
             try (PreparedStatement ps = conn.prepareStatement(insAudit)) {
                 ps.setString(1, txId);
@@ -303,14 +375,14 @@ public final class AdminShopSqlStore {
                 ps.setString(9, economicKey);
                 ps.setString(10, "PENDING");
                 ps.setString(11, configStock >= 0 ? "RESERVED" : "NOT_APPLICABLE");
-                ps.setString(12, configLimit >= 0 ? "RESERVED" : "NOT_APPLICABLE");
+                ps.setString(12, daily || configLimit >= 0 ? "RESERVED" : "NOT_APPLICABLE");
                 ps.setString(13, "RESERVED");
                 ps.setLong(14, now);
                 ps.setLong(15, now);
                 ps.executeUpdate();
             }
 
-            return new ReserveResult(true, "OK", newRemaining, newUsed, newDemand);
+            return new ReserveResult(true, "OK", newRemaining, newUsed, newDemand, sales);
         });
     }
 
@@ -550,7 +622,7 @@ public final class AdminShopSqlStore {
         if (optional.isEmpty()) return CompletableFuture.completedFuture(0);
         return optional.get().executeUpdate("adminshop audit.purge",
                 "DELETE FROM adminshop_transaction_audit WHERE created_at < ? AND status IN ('COMPLETED','ROLLED_BACK','CANCELLED')",
-                s -> s.setLong(1, cutoffMillis));
+                s -> s.setLong(1, Math.min(cutoffMillis, DailySales.at(clock.millis()).start())));
     }
 
     CompletableFuture<List<AuditRow>> forPlayerAsync(UUID player, int limit) {
