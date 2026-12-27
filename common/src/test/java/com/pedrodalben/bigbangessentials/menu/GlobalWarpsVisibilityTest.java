@@ -2,9 +2,12 @@ package com.pedrodalben.bigbangessentials.menu;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.brigadier.CommandDispatcher;
 import com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI;
+import com.pedrodalben.bigbangessentials.commands.teleportation.WarpCommands;
 import com.pedrodalben.bigbangessentials.config.ConfigManager;
 import com.pedrodalben.bigbangessentials.menu.action.ActionContext;
+import com.pedrodalben.bigbangessentials.menu.integration.teleportation.TeleportMenuConfig;
 import com.pedrodalben.bigbangessentials.menu.integration.teleportation.action.TeleportToWarpMenuAction;
 import com.pedrodalben.bigbangessentials.menu.integration.teleportation.provider.GlobalWarpsMenuDataProvider;
 import com.pedrodalben.bigbangessentials.menu.model.ActionStatus;
@@ -15,10 +18,13 @@ import com.pedrodalben.bigbangessentials.permissions.ExternalPermissionAdapter;
 import com.pedrodalben.bigbangessentials.teleportation.TeleportLocation;
 import com.pedrodalben.bigbangessentials.teleportation.Warp.WarpManager;
 import net.minecraft.SharedConstants;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.level.ServerPlayer;
 import org.junit.jupiter.api.*;
 import java.util.*;
+import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -74,6 +80,29 @@ class GlobalWarpsVisibilityTest {
     private MenuDataResult page(int number, int size) {
         return new GlobalWarpsMenuDataProvider().provide(player, null, new PaginationRequest(number, size))
                 .toCompletableFuture().join();
+    }
+
+    @Test void chatListHidesRestrictedWarpsEvenWithBasicPermission() throws Exception {
+        permissions("bigbangessentials.teleport.warp", "bigbangessentials.teleport.warp.list",
+                "bigbangessentials.warps.barco");
+        var source = mock(CommandSourceStack.class);
+        when(source.getPlayer()).thenReturn(player);
+        List<String> messages = new ArrayList<>();
+        doAnswer(call -> {
+            Supplier<Component> message = call.getArgument(0);
+            messages.add(message.get().getString());
+            return null;
+        }).when(source).sendSuccess(any(), eq(false));
+
+        var dispatcher = new CommandDispatcher<CommandSourceStack>();
+        WarpCommands.register(dispatcher);
+        try (var menus = mockStatic(TeleportMenuConfig.class)) {
+            menus.when(TeleportMenuConfig::isEnabled).thenReturn(false);
+            assertEquals(1, dispatcher.execute("warps", source));
+        }
+        assertEquals(1, messages.size());
+        assertTrue(messages.getFirst().contains("barco"));
+        assertFalse(messages.getFirst().contains("restrito"));
     }
 
     @Test void filtersBeforePaginationAndCountsOnlyAccessibleExistingDestinations() {

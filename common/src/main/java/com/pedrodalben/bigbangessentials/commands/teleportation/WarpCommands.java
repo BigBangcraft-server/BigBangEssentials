@@ -210,7 +210,6 @@ public class WarpCommands {
         for (String name : allWarps) {
             if (perWarpPerms && player != null
                     && !PermissionAPI.hasPermission(player.getUUID(), "bigbangessentials.warps." + name)
-                    && !PermissionAPI.hasAnyPermission(player.getUUID(), PERMISSION_WARP_COMPAT)
                     && !PermissionAPI.hasPermission(player.getUUID(), "bigbangessentials.warps.*")) {
                 continue;
             }
