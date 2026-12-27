@@ -189,7 +189,7 @@ class GemPixMysqlTest {
             }
             callbackCase(restarted,table,orders,mock,0);
             if(System.getenv("PIX_LAB_SANDBOX_ENV")!=null)
-                sandbox(restarted,table,Path.of(System.getenv("PIX_LAB_SANDBOX_ENV")));
+                sandbox(new DatabaseGemsService(db,gems),table,Path.of(System.getenv("PIX_LAB_SANDBOX_ENV")));
         } finally { db.shutdown(); if (db.getConfig()!=null) db.getConfig().enabled=false; }
     }
 
@@ -227,12 +227,29 @@ class GemPixMysqlTest {
         }
     }
 
+    private record Session(String schema,long connection) {}
+    private static Session session(DatabaseManager db) {
+        return db.getExecutor().transaction(c->{
+            try(var sql=c.createStatement(); var rows=sql.executeQuery("SELECT DATABASE(), CONNECTION_ID()")) {
+                if(!rows.next()) throw new SQLException();
+                return new Session(rows.getString(1),rows.getLong(2));
+            }
+        }).join();
+    }
+
+    private static String digest(String value) throws Exception {
+        return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
     // Require a signed delivery for this exact order and a redelivery. No polling for approval.
     private void callbackCase(DatabaseGemsService wallet,String table,Orders api,Smoke fixture,int port) throws Exception {
         var user=UUID.randomUUID();
         var journal="jdbc:sqlite:"+temp.resolve("callback-"+port+".db");
         var clock=fixture==null?Clock.systemUTC():CLOCK;
-        String receipt;
+        Pix.Ticket ticket;
+        var firstReceipt=new java.util.concurrent.atomic.AtomicReference<String>();
+        var receiptChanged=new java.util.concurrent.atomic.AtomicBoolean();
         var settledDeliveries=new java.util.concurrent.atomic.AtomicInteger();
         try(var pix=new Pix(DriverManager.getConnection(journal),api,GemPixMenu.wallet(wallet),clock,new StringReader(table));
             var hook=new Webhook(port,(id,req,sig)->{
@@ -240,8 +257,11 @@ class GemPixMysqlTest {
                     synchronized(pix) {
                         boolean valid=pix.webhook(id,req,sig);
                         var current=pix.latest(user);
-                        if(valid && current!=null && id.equals(current.order()) && "DONE".equals(current.state()))
+                        if(valid && current!=null && id.equals(current.order()) && "DONE".equals(current.state())) {
+                            firstReceipt.compareAndSet(null,Objects.requireNonNull(current.tx()));
+                            if(!firstReceipt.get().equals(current.tx())) receiptChanged.set(true);
                             settledDeliveries.incrementAndGet();
+                        }
                         return CompletableFuture.completedFuture(valid);
                     }
                 }
@@ -250,7 +270,7 @@ class GemPixMysqlTest {
             var pack=pix.packs.getFirst();
             assertEquals(50,pack.gems());
             assertEquals(990,pack.cents());
-            var ticket=pix.confirm(user,UUID.randomUUID(),pack).ticket();
+            ticket=pix.confirm(user,UUID.randomUUID(),pack).ticket();
             assertEquals("PENDING",ticket.state(),"callback proof requires an unpaid order");
             assertEquals(0,wallet.getBalance(user).totalBalance());
             if(fixture!=null) {
@@ -282,21 +302,49 @@ class GemPixMysqlTest {
                     Thread.sleep(500);
                 }
             }
-            receipt=pix.latest(user).tx();
-            assertNotNull(receipt);
+            assertNotNull(firstReceipt.get());
+            assertEquals(firstReceipt.get(),pix.latest(user).tx());
+            assertEquals(50,wallet.getBalance(user).totalBalance());
+            assertEquals(1,wallet.getHistory(user,1,50).size());
         }
-        try(var reopened=new Pix(DriverManager.getConnection(journal),api,GemPixMenu.wallet(wallet),clock,new StringReader(table))) {
-            assertEquals(receipt,reopened.latest(user).tx());
+        assertFalse(receiptChanged.get());
+        var receipt=firstReceipt.get();
+        var db=DatabaseManager.getInstance();
+        var before=session(db);
+        db.shutdown();
+        db.initialize();
+        assertTrue(db.isReady());
+        assertEquals(DatabaseType.MYSQL,db.getType());
+        GemPixLab.requireLab(db,Path.of(System.getenv("PIX_LAB_CONFIG")).getParent());
+        var after=session(db);
+        assertEquals(before.schema(),after.schema());
+        assertNotEquals(before.connection(),after.connection());
+        var config=new GemConfig();
+        config.balances.startingBalance=0;
+        config.balances.maxBalance=100000;
+        var freshWallet=new DatabaseGemsService(db,config);
+        try(var reopened=new Pix(DriverManager.getConnection(journal),api,GemPixMenu.wallet(freshWallet),clock,new StringReader(table))) {
+            var persisted=reopened.latest(user);
+            assertEquals("DONE",persisted.state());
+            assertEquals(receipt,persisted.tx());
+            assertEquals(ticket.order(),persisted.order());
+            assertEquals(ticket.payment(),persisted.payment());
+            assertEquals(ticket.id(),persisted.id());
+            assertEquals(ticket.pack(),persisted.pack());
+            assertEquals(user,persisted.owner());
             assertEquals(0,reopened.reconcile());
-            // REVIEW and REVERSAL retain the receipt and balance without raising a reconciliation error.
+            // REVIEW and REVERSAL can retain the original receipt.
             var reconciled=reopened.latest(user);
             assertEquals("DONE",reconciled.state(),"settlement changed during reconciliation");
             assertEquals(receipt,reconciled.tx());
-            assertEquals(50,wallet.getBalance(user).totalBalance());
-            var history=wallet.getHistory(user,1,50);
+            assertEquals(persisted,reconciled);
+            assertEquals(50,freshWallet.getBalance(user).totalBalance());
+            var history=freshWallet.getHistory(user,1,50);
             assertEquals(1,history.size());
             assertEquals(receipt,history.getFirst().transactionId().toString());
             System.out.println((fixture==null?"Sandbox":"Fixture")+" signed deliveries >=2, persisted order and one MySQL receipt");
+            System.out.println("Reconnected MySQL, same schema, DONE, 50 gems, 990 BRL cents, one entry. SHA256 order="
+                +digest(ticket.order())+" receipt="+digest(receipt));
         }
     }
 }
