@@ -24,6 +24,21 @@ class WingTrialTest {
         net.minecraft.server.Bootstrap.bootStrap();
     }
 
+    @Test void galleryOnlyDisplaysPublishedEffects() throws Exception {
+        var props = new Properties();
+        try (var in = getClass().getResourceAsStream("/wing-lab.properties")) { props.load(in); }
+        var policy = new WingBenefits(props, Set.of("wing_03", "wing_07","wing_13"));
+        try {
+            WingBenefits.catalog(Optional.of(policy));
+            assertTrue(WingBenefits.publishedBadge("wing_01").isEmpty());
+            assertTrue(WingBenefits.publishedBadge("wing_03").orElseThrow().contains("5% espera na pesca"));
+            assertTrue(WingBenefits.publishedBadge("wing_07").orElseThrow().contains("10% natação"));
+            assertTrue(WingBenefits.publishedPreview("wing_13").orElseThrow().summary().contains("255"));
+        } finally {
+            WingBenefits.catalog(Optional.empty());
+        }
+    }
+
     @Test void publicOffersRequireAnExplicitPersonalId() throws Exception {
         var props = new Properties();
         try (var in = getClass().getResourceAsStream("/wing-lab.properties")) { props.load(in); }

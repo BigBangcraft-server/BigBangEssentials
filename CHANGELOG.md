@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Expose optional gem gallery v2 presentation on Fabric. Preserve v1 slots, purchase validation and the vanilla view. Distinguish paused Safari redemptions from missing prices.
+
 - Add [opt-in faster leaf decay](docs/leaf-decay.md) on Fabric servers for unsupported natural leaves outside protected areas.
 
 - Add an opt-in server allowlist for the signed wing_01 visual pilot. No new store product or entitlement.

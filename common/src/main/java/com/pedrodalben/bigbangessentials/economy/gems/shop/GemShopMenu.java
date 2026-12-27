@@ -8,6 +8,7 @@ import com.pedrodalben.bigbangessentials.economy.gems.domain.GemBalanceView;
 import com.pedrodalben.bigbangessentials.economy.gems.domain.GemTransaction;
 import com.pedrodalben.bigbangessentials.economy.gems.manager.GemsManager;
 import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -97,6 +98,52 @@ public final class GemShopMenu extends ChestMenu {
         long mask=0;
         for (int slot : clicks.keySet()) mask |= 1L<<slot;
         return mask;
+    }
+
+    // Optional, read-only presentation. The handler still owns every permitted action.
+    private final CompoundTag gallery = new CompoundTag();
+    public CompoundTag gallery() { return gallery.copy(); }
+
+    private void galleryPage(String view, GemBalanceView balance) {
+        gallery.putInt("version", 2);
+        gallery.putString("view", view);
+        gallery.putLong("available", balance.availableBalance());
+        gallery.putLong("total", balance.totalBalance());
+        gallery.putLong("held", balance.heldBalance());
+    }
+
+    private void wingInfo(int slot, GemCatalog.Product product, boolean mine) {
+        var entry = new CompoundTag();
+        entry.putString("id", product.id());
+        entry.putLong("cost", product.price());
+        entry.putBoolean("owned", mine);
+        WingBenefits.publishedPreview(product.id()).ifPresent(preview -> {
+            entry.putString("effect", preview.summary());
+            WingBenefits.publishedBadge(product.id()).ifPresent(badge -> entry.putString("badge", badge));
+            entry.putInt("cooldown", preview.cooldownSeconds());
+        });
+        gallery.put("slot" + slot, entry);
+    }
+
+    private void boostInfo(int slot, StoreOffers.Boost offer, StoreOffers.Config config) {
+        var entry = new CompoundTag();
+        entry.putString("id", offer.kind());
+        entry.putString("area", offer.row().get(1));
+        entry.putLong("cost", offer.price());
+        entry.putString("reason", offer.blocker());
+        entry.putLong("until", offer.minutes() > 0 ? Long.parseLong(offer.row().get(2)) : 0);
+        entry.putString("scope", offer.row().get(4));
+        entry.putString("rate", offer.row().get(5));
+        entry.putString("limits", offer.row().get(6));
+        entry.putString("duration", offer.row().get(7));
+        if (offer.combo()) {
+            entry.putString("shiny", offer.row().get(8));
+            if (config.regional() > 0 && config.shiny() > 0) {
+                entry.putInt("regionalCost", config.regional());
+                entry.putInt("shinyCost", config.shiny());
+            }
+        }
+        gallery.put("slot" + slot, entry);
     }
 
     private long highlights;
@@ -215,14 +262,18 @@ public final class GemShopMenu extends ChestMenu {
 
         void home(ServerPlayer player) {
             screen(player,"home", "BigMon • Gemas", menu -> {
+                menu.galleryPage("home", balance);
+                boolean preview = pixAvailable();
+                menu.gallery.putBoolean("pixPreview", preview);
+                menu.gallery.putInt("count", (int) owned.stream().filter(GemsApi::isWing).count());
                 menu.put(20, Items.ELYTRA, "Asas • 50 gemas", AQUA, () -> category(player,"asas"),
                         "15 estilos permanentes", "Só você • Escolha uma asa");
                 menu.put(22, Items.AMETHYST_CLUSTER, "Safári • Boosters", LIGHT_PURPLE, () -> safari(player),
                         "Pokémon regionais, shiny e combos", "Use suas gemas • Efeitos individuais");
                 menu.put(24, Items.GOLD_INGOT, "Comprar gemas", GOLD, () -> packages(player),
-                        pixAvailable() ? "Simular Pix e consultar pedido" : "Prévia • Pix indisponível",
+                        preview ? "Simular Pix e consultar pedido" : "Prévia • Pix indisponível",
                         "Pagamento separado do seu saldo");
-                if (pixAvailable()) menu.glow(24);
+                if (preview) menu.glow(24);
                 menu.put(38, Items.CHEST, "Todas as categorias", AQUA, () -> categories(player));
                 menu.put(40, Items.FEATHER, "Minhas asas", GREEN, menu::collection, "Abrir coleção • /asas");
                 if (fittingSupport.test(player))
@@ -251,6 +302,7 @@ public final class GemShopMenu extends ChestMenu {
         void safari(ServerPlayer player) {
             var offers=StoreOffers.offers(player.getUUID(),config);
             screen(player,"safari", "Safári",menu -> {
+                menu.galleryPage("safari", balance);
                 if (offers.isEmpty()) menu.put(22,Items.BARRIER,"Safári indisponível",GRAY,null);
                 int region=0, combo=0;
                 for (var offer:offers) {
@@ -260,6 +312,7 @@ public final class GemShopMenu extends ChestMenu {
                             ready ? offer.combo() ? GOLD : AQUA : GRAY,
                             ready ? () -> reviewBoost(player,offer) : null,offer.lines());
                     menu.boostModel(index,offer);
+                    menu.boostInfo(index, offer, config);
                     if (offer.minutes()>0) {
                         var tag=new net.minecraft.nbt.CompoundTag();
                         tag.putLong("bma_deadline_ms",Long.parseLong(offer.row().get(2)));
@@ -279,6 +332,8 @@ public final class GemShopMenu extends ChestMenu {
             screen(player,"confirm", "Ativar agora?",menu -> {
                 menu.put(22,boostIcon(offer),offer.title(),AQUA,null,offer.lines());
                 menu.boostModel(22,offer);
+                menu.galleryPage("boost_confirm", balance);
+                menu.boostInfo(22, offer, config);
                 menu.put(30,Items.RED_CONCRETE,"Cancelar",RED,() -> safari(player));
                 long left=balance.availableBalance()-offer.price();
                 if (left<0) menu.put(32,Items.GRAY_CONCRETE,"Saldo insuficiente",RED,null,"Faltam "+(-left)+" gemas");
@@ -309,6 +364,11 @@ public final class GemShopMenu extends ChestMenu {
             if (groupProducts.stream().allMatch(p -> GemsApi.isWing(p.id())) && !requireWings(player)) return;
             String suffix = pages.size() == 1 ? "" : " • " + (page + 1) + "/" + pages.size();
             screen(player,"products", group.get().name() + suffix, menu -> {
+                if (pages.size() == 1 && groupProducts.size() == 15
+                        && groupProducts.stream().allMatch(p -> GemsApi.isWing(p.id())
+                            && (p.price() == 50 || owned.contains(p.id())))) {
+                    menu.galleryPage("wings", balance);
+                }
                 if (pages.size() > 1) {
                     menu.put(40, Items.SPYGLASS, "Buscar por nome • A–Z", AQUA,
                         () -> index(player, group.get(), pages, page), "Veja os nomes de cada página");
@@ -336,8 +396,12 @@ public final class GemShopMenu extends ChestMenu {
                     String status = !mine ? p.price() + " gemas • Ver detalhes"
                         : cosmetic ? "✓ Na coleção • Equipar no provador" : "✓ Na coleção • "+p.price()+" gemas";
                     menu.put(index, GemsApi.isWing(p.id()) ? Items.CLAY_BALL : item(p.icon()), p.name(), mine ? GREEN : AQUA,
-                        action, status, WingBenefits.storefront(p.id(), p.description()));
+                        action, status, WingBenefits.publishedPreview(p.id())
+                            .map(effect -> effect.summary() + (effect.cooldownSeconds() > 0
+                                ? " • intervalo " + effect.cooldownSeconds() + " s" : "") + " • " + p.description())
+                            .orElse(p.description()));
                     menu.wingModel(index,p);
+                    if (GemsApi.isWing(p.id())) menu.wingInfo(index, p, mine);
                     if (mine) menu.glow(index);
                 }
                 menu.put(45, Items.ARROW, "Categorias", YELLOW, () -> categories(player));
@@ -374,6 +438,10 @@ public final class GemShopMenu extends ChestMenu {
                 menu.put(22, GemsApi.isWing(p.id()) ? Items.CLAY_BALL : item(p.icon()), p.name(), AQUA, null, WingBenefits.storefront(p.id(), p.description()), requirement,
                     "Custo • " + p.price() + " gemas");
                 menu.wingModel(22,p);
+                if (GemsApi.isWing(p.id())) {
+                    menu.galleryPage("wing_confirm", balance);
+                    menu.wingInfo(22, p, false);
+                }
                 Runnable back = () -> category(player, p.category(), p.id());
                 menu.put(45, Items.ARROW, "Voltar", YELLOW, back);
                 menu.put(30, Items.RED_CONCRETE, "Cancelar", RED, back);

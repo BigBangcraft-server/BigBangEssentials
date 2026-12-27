@@ -20,11 +20,12 @@ final class StoreOffers {
     record Boost(List<String> row, int price, boolean enabled) {
         String kind() { return row.getFirst(); }
         boolean combo() { return kind().startsWith("combo_"); }
-        String title() { return (combo() ? "Combo • " : kind().equals("shiny") ? "✦ " : "Pokémon • ")+row.get(1); }
+        String title() { return (combo() ? "Combo • " : kind().equals("shiny") ? "✦ " : "Regional • ")+row.get(1); }
         long minutes() { return Math.max(0,(Long.parseLong(row.get(2))-System.currentTimeMillis()+59999)/60000); }
         String blocker() {
             if (minutes()>0) return "Ativo • "+minutes()+" min restantes";
-            if (!enabled || price<=0) return "Resgate indisponível";
+            if (price<=0) return "Preço não configurado";
+            if (!enabled) return "Resgates pausados pelo servidor";
             return row.get(3);
         }
         String[] lines() {
@@ -38,6 +39,7 @@ final class StoreOffers {
             if (combo()) lines.add(row.get(8));
             lines.add(row.get(6));
             lines.add("Ativação imediata • Sem ingresso incluso");
+            lines.add("Visita com bônus fora do ranking");
             return lines.toArray(String[]::new);
         }
     }
@@ -90,11 +92,22 @@ final class StoreOffers {
                 packs.size()==5 ? List.copyOf(packs) : List.of());
     }
 
+    // Treat an incomplete bridge reply as an unavailable service, never guess a missing rate.
+    static boolean displayable(List<String> row) {
+        if (row == null || row.size() < 8 || row.stream().anyMatch(Objects::isNull)) return false;
+        int count = row.getFirst().startsWith("combo_") ? 9 : 8;
+        if (row.size() < count) return false;
+        for (int i = 0; i < count; i++) if (i != 3 && row.get(i).isBlank()) return false;
+        try { Long.parseLong(row.get(2)); return true; }
+        catch (NumberFormatException e) { return false; }
+    }
+
     private static final String SAFARI = "com.bigbangcraft.safari.GemBoosts";
     @SuppressWarnings("unchecked")
     static List<Boost> offers(UUID player, Config config) {
         try {
             var rows=(List<List<String>>)Class.forName(SAFARI).getMethod("offersV1",UUID.class).invoke(null,player);
+            if (rows == null || !rows.stream().allMatch(StoreOffers::displayable)) return List.of();
             return rows.stream().map(row -> new Boost(row,config.cost(row.getFirst()),config.enabled())).toList();
         } catch (ClassNotFoundException absent) { return List.of(); }
         catch (ReflectiveOperationException | LinkageError error) {

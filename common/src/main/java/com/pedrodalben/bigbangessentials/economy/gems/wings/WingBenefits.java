@@ -145,6 +145,37 @@ public final class WingBenefits {
         }
     }
 
+    /** Only advertise rules published by the running multiplayer adapter. */
+    public static Optional<Preview> publishedPreview(String id) {
+        return catalog.flatMap(provider -> provider.preview(id)).filter(Preview::enabled);
+    }
+
+    public static Optional<String> publishedBadge(String id) {
+        return catalog.flatMap(policy -> policy.preview(id).filter(Preview::enabled)
+                .map(preview -> badge(policy.rules.get(id))));
+    }
+
+    private static String badge(Rule rule) {
+        String value = rule.value + "%";
+        return switch (rule.effect) {
+            case HUNGER_SAVING -> "−" + value + " exaustão ao correr";
+            case LOCAL_SPAWN -> "+" + value + " peso de spawn local";
+            case SWIM_SPEED -> "+" + value + " natação rápida";
+            case LOCAL_SHINY -> "+" + value + " Shiny local relativo";
+            case REST_REGEN -> "+" + value + " cura em repouso";
+            case MINING_SPEED -> "+" + value + " mineração manual";
+            case FISH_WAIT_SAVING -> "−" + value + " espera na pesca";
+            case ROCKET_SAVING -> value + " de poupar foguete";
+            case EGG_PROGRESS -> "+" + value + " incubação a pé";
+            case HARVEST -> value + " de colheita extra";
+            case FEATHER_FALL -> "−" + value + " dano de queda";
+            case BALL_SAVING -> value + " de recuperar bola";
+            case CATCH_RATE -> "+" + value + " taxa de captura";
+            case WALK_SPEED -> "+" + value + " caminhada";
+            case WILD_XP -> "+" + value + " XP de selvagens";
+        };
+    }
+
     public Optional<Preview> preview(String id) {
         return Optional.ofNullable(rules.get(id)).map(r -> {
             String summary = r.effect.label + " · " + r.value + "%";
@@ -157,7 +188,20 @@ public final class WingBenefits {
                 } else summary += " relativo · raio de " + radius + " blocos";
             }
             boolean visible = published.contains(id) && (!r.effect.local() || naturalBands);
-            if (visible) summary += " • equipada, fora de combate e competições";
+            if (visible) {
+                summary += switch (r.effect) {
+                    case HUNGER_SAVING, WALK_SPEED -> " • em terra";
+                    case SWIM_SPEED -> " • em disparada";
+                    case REST_REGEN -> " • até 1 HP extra";
+                    case FEATHER_FALL -> " • redução máxima de 2 HP";
+                    case MINING_SPEED -> " • com picareta";
+                    case ROCKET_SAVING -> " • em voo";
+                    case CATCH_RATE -> " • teto 255";
+                    case WILD_XP -> " • fração descartada";
+                    default -> "";
+                };
+                summary += " • equipada, fora de combate e competições";
+            }
             return new Preview(summary, r.seconds, visible);
         });
     }

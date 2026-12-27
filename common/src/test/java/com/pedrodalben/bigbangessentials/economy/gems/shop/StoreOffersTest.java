@@ -13,6 +13,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @org.junit.jupiter.api.parallel.Isolated
 class StoreOffersTest {
+    @Test void pausedAndInvalidOffersAreDifferentFromGameRules() {
+        var row = java.util.List.of("combo_vale", "Vale", "0", "Fora da rotação atual",
+            "Pessoal", "Tentativas ×3", "Limites", "30 min", "Shiny ×5");
+        assertEquals("Resgates pausados pelo servidor", new StoreOffers.Boost(row,30,false).blocker());
+        assertEquals("Preço não configurado", new StoreOffers.Boost(row,0,true).blocker());
+        var combo = new StoreOffers.Boost(row,30,true);
+        assertEquals(row.get(3), combo.blocker());
+        assertTrue(java.util.Arrays.asList(combo.lines()).containsAll(java.util.List.of(row.get(5),row.get(8))));
+    }
+
+    @Test void incompleteBridgeCannotAdvertiseAPartialCombo() {
+        var row = List.of("combo_vale", "Vale", "0", "", "Pessoal", "Tentativas ×3", "Limites", "30 min");
+        assertFalse(StoreOffers.displayable(row));
+        var single = new ArrayList<>(row);
+        single.set(0, "vale");
+        assertTrue(StoreOffers.displayable(single));
+        single.set(2, "inválido");
+        assertFalse(StoreOffers.displayable(single));
+        assertFalse(StoreOffers.displayable(List.of()));
+    }
+
     @TempDir Path temp;
     @Test void bundledPreviewIsClosed() throws Exception {
         for (String file:List.of("packages.properties","safari.properties")) {

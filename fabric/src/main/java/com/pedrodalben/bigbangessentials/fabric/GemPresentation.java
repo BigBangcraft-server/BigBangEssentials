@@ -39,6 +39,9 @@ final class GemPresentation implements ExtendedScreenHandlerFactory<CompoundTag>
         var tag=new CompoundTag();
         tag.putString("page","bigmongems:"+panel.page());
         tag.putInt("rows",6);
+        var gallery = menu.gallery();
+        if (!gallery.isEmpty() && !Boolean.getBoolean("bigbangessentials.gems.legacyUi"))
+            tag.put("gem_gallery", gallery);
         tag.putLong("primary",menu.actions());
         tag.putLong("highlighted",menu.highlights());
         tag.putLong("server_time",System.currentTimeMillis());
