@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Prevent fishing rods from hooking or pulling players when either player is in a Fabric noPush region, including existing lines crossing the boundary.
+
 - Add per-ID multiplayer wing benefits with individual receipt checks, approved spawn bands and combat vetoes. Ranked fishing and payments remain unchanged.
 - Stage 23 permanent head models with an optional server-side skill bonus. Both receipt backends require exactly 15 gems for a known head ID. Expanded preview, sales and bonuses remain off. Salvage and Smelting are excluded from classic XP. A separate opt-in practice rate is available only for their own local practice balances.
 

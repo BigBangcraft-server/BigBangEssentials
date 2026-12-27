@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.LoggerFactory;
@@ -203,6 +204,17 @@ public final class Regions implements RegionModule {
         if (!(player instanceof ServerPlayer)) return false;
         var rule = at(player);
         return rule != null && rule.noHunger();
+    }
+
+    public static boolean preventHook(FishingHook hook, Entity target) {
+        return target instanceof ServerPlayer && hook.getPlayerOwner() instanceof ServerPlayer owner
+                && owner.level() == hook.level() && noPush(owner, target);
+    }
+
+    public static boolean releaseHook(FishingHook hook) {
+        if (!preventHook(hook, hook.getHookedIn())) return false;
+        hook.discard();
+        return true;
     }
 
     public static boolean noPush(Entity a, Entity b) {

@@ -2,13 +2,16 @@ package com.pedrodalben.bigbangessentials.fabric.mixin;
 
 import com.pedrodalben.bigbangessentials.jobs.listeners.JobsEventListener;
 import com.pedrodalben.bigbangessentials.rankup.listener.RankupEventListener;
+import com.pedrodalben.bigbangessentials.fabric.regions.Regions;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.llamalad7.mixinextras.sugar.Local;
 
@@ -33,6 +36,23 @@ public abstract class FishingHookMixin {
     }
 
     @Shadow public abstract net.minecraft.world.entity.player.Player getPlayerOwner();
+
+    // Ignore protected players during ray tracing so the line can still reach water.
+    @Inject(method = "canHitEntity", at = @At("HEAD"), cancellable = true, require = 1)
+    private void bbe$filterPlayer(Entity target, CallbackInfoReturnable<Boolean> cir) {
+        if (Regions.preventHook((FishingHook)(Object)this, target)) cir.setReturnValue(false);
+    }
+
+    @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 1)
+    private void bbe$releasePlayer(CallbackInfo ci) {
+        if (Regions.releaseHook((FishingHook)(Object)this)) ci.cancel();
+    }
+
+    // A reel packet can arrive before tick. Stop both pullEntity and client event 31.
+    @Inject(method = "retrieve", at = @At("HEAD"), cancellable = true, require = 1)
+    private void bbe$cancelPull(ItemStack rod, CallbackInfoReturnable<Integer> cir) {
+        if (Regions.releaseHook((FishingHook)(Object)this)) cir.setReturnValue(0);
+    }
 
     @Inject(
         method = "retrieve",
