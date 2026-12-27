@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Add [opt-in faster leaf decay](docs/leaf-decay.md) on Fabric servers for unsupported natural leaves outside protected areas.
+
 - Add an opt-in server allowlist for the signed wing_01 visual pilot. No new store product or entitlement.
 
 - Prevent fishing rods from hooking or pulling players when either player is in a Fabric noPush region, including existing lines crossing the boundary.

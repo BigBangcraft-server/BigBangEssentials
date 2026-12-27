@@ -163,6 +163,27 @@ public final class Regions implements RegionModule {
         }
     }
 
+    static boolean openForDecay(net.minecraft.server.level.ServerLevel world, BlockPos block) {
+        try {
+            var loader = FabricLoader.getInstance();
+            var pos = new ChunkPos(block);
+            if (!MODULES.isRunning("regions") || dirty
+                    || active.at(world.dimension().location(), pos.toLong()) != null
+                    || (!ftb && (loader.isModLoaded("ftbchunks") || active.rules().stream().anyMatch(r -> r.team() != null)))
+                    || (ftb && Claims.claimed(world, pos.x, pos.z))) return false;
+            var gyms = loader.getModContainer("bigbanggyms");
+            if (gyms.isPresent()) {
+                var version = gyms.get().getMetadata().getVersion().getFriendlyString();
+                if (!"0.5.4".equals(version) && (!"0.5.5".equals(version)
+                        || !Boolean.FALSE.equals(Conquest.Api.BLOCK.invoke(null, world, block)))) return false;
+            }
+            return !loader.isModLoaded("bigbangsafari")
+                    || SafariArea.open(world, net.minecraft.world.phys.Vec3.atBottomCenterOf(block));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
     private static final class SafariArea {
         static final java.lang.reflect.Field ACTIVE;
         static final java.lang.reflect.Method INSIDE;

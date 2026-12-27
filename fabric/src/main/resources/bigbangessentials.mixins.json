@@ -21,6 +21,7 @@
     "EntityPersistentDataMixin",
     "FishingHookMixin",
     "FurnaceResultSlotMixin",
+    "LeavesMixin",
     "MobMixin",
     "PlayerAdvancementsMixin",
     "PlayerListSaveInvokerMixin",

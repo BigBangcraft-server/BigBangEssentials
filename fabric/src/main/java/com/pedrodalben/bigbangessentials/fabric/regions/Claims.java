@@ -8,8 +8,12 @@ import java.util.Set;
 
 final class Claims {
     static boolean claimed(net.minecraft.server.level.ServerPlayer player, int x, int z) {
+        return claimed(player.serverLevel(), x, z);
+    }
+
+    static boolean claimed(net.minecraft.server.level.ServerLevel level, int x, int z) {
         return FTBChunksAPI.api().getManager().getChunk(
-                new dev.ftb.mods.ftblibrary.math.ChunkDimPos(player.level().dimension(), x, z)) != null;
+                new dev.ftb.mods.ftblibrary.math.ChunkDimPos(level.dimension(), x, z)) != null;
     }
 
     static void listen() {
