@@ -25,6 +25,7 @@ public final class AdminShopConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger(AdminShopConfig.class);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
+    boolean basicMoney;
     public int version;
     public Map<String, Store> stores = new LinkedHashMap<>();
     public Map<String, String> messages = new LinkedHashMap<>();
@@ -119,7 +120,9 @@ public final class AdminShopConfig {
     public static AdminShopConfig load() {
         try {
             AdminShopCatalogV2 catalog = AdminShopCatalogLoader.load();
-            return fromCatalog(catalog);
+            AdminShopConfig config = fromCatalog(catalog);
+            config.basicMoney = catalog.basicMoney;
+            return config;
         } catch (Exception e) {
             LOGGER.error("Failed to load adminshop config", e);
             return new AdminShopConfig().index();

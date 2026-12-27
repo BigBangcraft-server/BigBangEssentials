@@ -33,6 +33,19 @@ public final class AdminShopCatalogLoader {
     private AdminShopCatalogLoader() {}
 
     public static AdminShopCatalogV2 load() {
+        var catalog = loadConfigured();
+        if (!BasicMoneyShop.enabled()) return catalog;
+        try {
+            BasicMoneyShop.apply(catalog);
+            catalog.basicMoney = true;
+            return catalog.index();
+        } catch (Exception failure) {
+            LOGGER.error("Cannot load BigMonCraft money profile. Refusing legacy prices.", failure);
+            return new AdminShopCatalogV2().index();
+        }
+    }
+
+    private static AdminShopCatalogV2 loadConfigured() {
         Path yml = YAML_PATH;
         Path json = JSON_PATH;
 

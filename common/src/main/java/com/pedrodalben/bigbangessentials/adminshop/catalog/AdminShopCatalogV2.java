@@ -10,6 +10,7 @@ import java.util.*;
 
 public final class AdminShopCatalogV2 {
     private static final Gson GSON = new Gson();
+    public transient boolean basicMoney;
     public int version = 2;
     public Map<String, StoreDef> stores = new LinkedHashMap<>();
     public Map<String, CategoryDef> categories = new LinkedHashMap<>();

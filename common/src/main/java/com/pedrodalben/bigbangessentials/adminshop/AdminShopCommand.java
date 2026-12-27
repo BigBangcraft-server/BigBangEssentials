@@ -1,6 +1,7 @@
 package com.pedrodalben.bigbangessentials.adminshop;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.pedrodalben.bigbangessentials.adminshop.catalog.BasicMoneyShop;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.pedrodalben.bigbangessentials.api.permissions.PermissionAPI;
@@ -23,6 +24,12 @@ public final class AdminShopCommand {
         registerStore(d, "shop", "money");
         d.register(Commands.literal("sellall").requires(s -> InventorySale.allowed(s.getPlayer()))
                 .executes(c -> InventorySaleMenu.open(c.getSource().getPlayerOrException(), 1)));
+        if (BasicMoneyShop.enabled()) {
+            registerStore(d, "shopping", "money");
+            d.register(Commands.literal("vender").then(Commands.literal("tudo")
+                    .requires(s -> InventorySale.allowed(s.getPlayer()))
+                    .executes(c -> InventorySaleMenu.open(c.getSource().getPlayerOrException(), 1))));
+        }
         registerStore(d, "cash", "gems");
         d.register(Commands.literal("gemas").then(Commands.literal("shop").executes(c -> openStore(c.getSource(), "gems"))));
 
@@ -207,10 +214,17 @@ public final class AdminShopCommand {
         return "unknown";
     }
 
+    private static boolean managed(CommandSourceStack source, AdminShopConfig config, String currency) {
+        if (!config.basicMoney || !"money".equalsIgnoreCase(currency)) return false;
+        source.sendFailure(Component.literal("§cO catálogo de coins é gerenciado pelo perfil BigMonCraft."));
+        return true;
+    }
+
     private static int createCategory(CommandSourceStack source, String storeId, String catId, String title, String icon) {
         AdminShopConfig config = AdminShopManager.getInstance().config();
         String resolvedStoreId = config.findStoreId(storeId);
         AdminShopConfig.Store store = resolvedStoreId == null ? null : config.stores.get(resolvedStoreId);
+        if (store != null && managed(source, config, store.currency)) return 0;
         if (store == null) { source.sendFailure(Component.literal("§cLoja não encontrada: " + storeId)); return 0; }
         if (config.categories.containsKey(catId) || store.categories.contains(catId)) {
             source.sendFailure(Component.literal("§cCategoria já existe: " + catId));
@@ -232,6 +246,7 @@ public final class AdminShopCommand {
         AdminShopConfig config = AdminShopManager.getInstance().config();
         String resolvedStoreId = config.findStoreId(storeId);
         AdminShopConfig.Store store = resolvedStoreId == null ? null : config.stores.get(resolvedStoreId);
+        if (store != null && managed(source, config, store.currency)) return 0;
         if (store == null) { source.sendFailure(Component.literal("§cLoja não encontrada: " + storeId)); return 0; }
         if (!store.categories.contains(catId)) {
             source.sendFailure(Component.literal("§cCategoria não encontrada: " + catId));
@@ -258,6 +273,7 @@ public final class AdminShopCommand {
         AdminShopConfig config = AdminShopManager.getInstance().config();
         String resolvedStoreId = config.findStoreId(storeId);
         AdminShopConfig.Store store = resolvedStoreId == null ? null : config.stores.get(resolvedStoreId);
+        if (store != null && managed(source, config, store.currency)) return 0;
         if (store == null) { source.sendFailure(Component.literal("§cLoja não encontrada: " + storeId)); return 0; }
         if (!store.categories.contains(catId)) {
             source.sendFailure(Component.literal("§cCategoria não encontrada: " + catId));
@@ -295,6 +311,7 @@ public final class AdminShopCommand {
     private static int removeItem(CommandSourceStack source, String productId) {
         AdminShopConfig config = AdminShopManager.getInstance().config();
         AdminShopConfig.Product product = config.product(productId);
+        if (managed(source, config, config.currency(productId))) return 0;
         if (product == null) { source.sendFailure(Component.literal("§cProduto não encontrado: " + productId)); return 0; }
 
         for (AdminShopConfig.Store store : config.stores.values()) {
@@ -309,6 +326,7 @@ public final class AdminShopCommand {
     private static int setPrice(CommandSourceStack source, String productId, boolean buy, String rawValue) {
         AdminShopConfig config = AdminShopManager.getInstance().config();
         AdminShopConfig.Product product = config.product(productId);
+        if (managed(source, config, config.currency(productId))) return 0;
         if (product == null) { source.sendFailure(Component.literal("§cProduto não encontrado: " + productId)); return 0; }
 
         try {
@@ -329,6 +347,7 @@ public final class AdminShopCommand {
     private static int setPermission(CommandSourceStack source, String productId, String perm) {
         AdminShopConfig config = AdminShopManager.getInstance().config();
         AdminShopConfig.Product product = config.product(productId);
+        if (managed(source, config, config.currency(productId))) return 0;
         if (product == null) { source.sendFailure(Component.literal("§cProduto não encontrado: " + productId)); return 0; }
 
         product.permission = perm.isBlank() ? null : perm;
@@ -341,6 +360,7 @@ public final class AdminShopCommand {
     private static int setStock(CommandSourceStack source, String productId, int amount) {
         AdminShopConfig config = AdminShopManager.getInstance().config();
         AdminShopConfig.Product product = config.product(productId);
+        if (managed(source, config, config.currency(productId))) return 0;
         if (product == null) { source.sendFailure(Component.literal("§cProduto não encontrado: " + productId)); return 0; }
 
         product.stock = amount;

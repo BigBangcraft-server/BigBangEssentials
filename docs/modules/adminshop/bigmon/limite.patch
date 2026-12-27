@@ -1,0 +1,10 @@
+--- a/config/bigbangessentials/menus/adminshop_transaction_menu.yml
++++ b/config/bigbangessentials/menus/adminshop_transaction_menu.yml
+@@ -12,6 +12,7 @@
+           display-name: '{context:product_name}'
+           lore:
+           - <gray>Escolha a quantidade
++          - <gray>Cota conjunta de compra e venda ∙ {context:limit_display}
+       back:
+         slot: 11
+         item:
