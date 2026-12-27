@@ -152,6 +152,7 @@ public final class Regions implements RegionModule {
         try {
             var world = player.serverLevel();
             var pos = new ChunkPos(block);
+            if (Conquest.denied(player, block)) return false;
             if (!world.hasChunkAt(block) || !world.getWorldBorder().isWithinBounds(block)
                     || active.at(world.dimension().location(),pos.toLong()) != null
                     || (ftb && Claims.claimed(player,pos.x,pos.z))) return false;
@@ -182,7 +183,40 @@ public final class Regions implements RegionModule {
         }
     }
 
+    private static final class Conquest {
+        static boolean denied(ServerPlayer player, net.minecraft.core.BlockPos block) {
+            try {
+                var mod = FabricLoader.getInstance().getModContainer("bigbanggyms");
+                if (mod.isEmpty()) return false;
+                String version = mod.get().getMetadata().getVersion().getFriendlyString();
+                if ("0.5.4".equals(version)) return false;
+                if (!"0.5.5".equals(version)) return true;
+                return !Boolean.FALSE.equals(Api.PLAYER.invoke(null, player))
+                        || block != null && !Boolean.FALSE.equals(Api.BLOCK.invoke(null, player.serverLevel(), block));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return true;
+            }
+        }
+        private static final class Api {
+            static final java.lang.reflect.Method PLAYER, BLOCK;
+            static {
+                try {
+                    var hooks = Class.forName("com.bigbangcraft.gyms.Hooks");
+                    PLAYER = hooks.getMethod("conquestVeto", ServerPlayer.class);
+                    BLOCK = hooks.getMethod("conquestBlockVeto", net.minecraft.world.level.Level.class,
+                            net.minecraft.core.BlockPos.class);
+                    for (var method : new java.lang.reflect.Method[]{PLAYER, BLOCK})
+                        if (method.getReturnType()!=boolean.class || !java.lang.reflect.Modifier.isStatic(method.getModifiers()))
+                            throw new NoSuchMethodException(method.getName());
+                } catch (ReflectiveOperationException e) {
+                    throw new ExceptionInInitializerError(e);
+                }
+            }
+        }
+    }
+
     public static boolean openForWingLab(ServerPlayer player) {
+        if (Conquest.denied(player, null)) return false;
         if (!MODULES.isRunning("regions") || dirty || FabricLoader.getInstance().isModLoaded("bigbangregions")
                 || (!ftb && (FabricLoader.getInstance().isModLoaded("ftbchunks")
                 || active.rules().stream().anyMatch(rule -> rule.team() != null)))) return false;
