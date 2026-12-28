@@ -68,7 +68,7 @@ final class Orders {
              "transactions":{"payments":[{"expiration_time":"PT900S",
              "payment_method":{"id":"pix","type":"bank_transfer"}}]}}
             """).getAsJsonObject();
-        body.addProperty("external_reference", t.id());
+        body.addProperty("external_reference", t.reference());
         body.addProperty("total_amount",value);
         payment(body).addProperty("amount",value);
         return parse(api.call("POST","/v1/orders",t.id(),body),t);
@@ -97,7 +97,7 @@ final class Orders {
             int c = t.pack().cents();
             check(id.matches("ORD[A-Za-z0-9]{1,64}") && pay.matches("PAY[A-Za-z0-9]{1,64}")
                 && (t.order()==null || (id.equals(t.order()) && pay.equals(t.payment())))
-                && merchant.equals(field(j,"user_id")) && t.id().equals(field(j,"external_reference"))
+                && merchant.equals(field(j,"user_id")) && t.reference().equals(field(j,"external_reference"))
                 && "online".equals(field(j,"type")) && "pix".equals(field(method,"id"))
                 && "bank_transfer".equals(field(method,"type"))
                 && (!j.has("live_mode") || new JsonPrimitive(false).equals(j.get("live_mode")))

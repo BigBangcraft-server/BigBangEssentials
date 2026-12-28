@@ -48,7 +48,7 @@ final class Smoke implements Orders.Transport {
             """).getAsJsonObject();
         if (path.equals("/v1/orders")) {
             attempts++;
-            assert method.equals("POST") && key.equals(body.get("external_reference").getAsString());
+            assert method.equals("POST") && ("GEM"+key.replace("-","")).equals(body.get("external_reference").getAsString());
             String id="ORD"+key.replace("-","");
             var j=body.deepCopy();
             j.addProperty("id",id);
@@ -105,6 +105,23 @@ final class Smoke implements Orders.Transport {
         },"123",FIXTURE);
         try { unverified.create(null); throw new AssertionError(); }
         catch(Orders.Mismatch expected) {}
+        var legacy=UUID.randomUUID();
+        var oldOwner=UUID.randomUUID();
+        try(var db=DriverManager.getConnection(database); var stmt=db.createStatement()) {
+            stmt.execute("""
+                CREATE TABLE pix(id TEXT PRIMARY KEY, owner TEXT NOT NULL, sku TEXT NOT NULL, gems INTEGER NOT NULL,
+                cents INTEGER NOT NULL, created INTEGER NOT NULL, deadline INTEGER NOT NULL,
+                ord TEXT COLLATE NOCASE UNIQUE, payment TEXT UNIQUE, state TEXT NOT NULL, tx TEXT UNIQUE)
+                """);
+            stmt.execute("INSERT INTO pix VALUES('"+legacy+"','"+oldOwner+"','old',50,990,1,2,NULL,NULL,'CLOSED',NULL)");
+        }
+        try(var migrated=open()) {
+            assert migrated.latest(oldOwner).reference().equals(legacy.toString());
+        }
+        try(var db=DriverManager.getConnection(database); var stmt=db.createStatement()) {
+            try { stmt.execute("UPDATE pix SET ref_version=1"); throw new AssertionError(); }
+            catch(SQLException expected) { assert expected.getMessage().contains("immutable reference"); }
+        }
         var intent=UUID.randomUUID();
         String id;
         try (var pix=open()) {
@@ -116,6 +133,17 @@ final class Smoke implements Orders.Transport {
             assert pix.confirm(user,intent,pack).ticket().id().equals(intent.toString());
             assert orders.size()==1 && attempts==2;
             id=screen.ticket().order();
+            assert screen.ticket().reference().equals("GEM"+intent.toString().replace("-",""));
+            assert pix.latest(oldOwner).reference().equals(legacy.toString());
+            Pix.VipLookup vip="ORDVIP"::equals;
+            assert pix.dispatch("ORDVIP","test","unsigned",o->{ throw new AssertionError(); })==Pix.Route.INVALID;
+            assert pix.dispatch("ordvip","test",sign("ORDVIP"),vip)==Pix.Route.VIP;
+            assert pix.dispatch(id,"test",sign(id),o->true)==Pix.Route.CONFLICT;
+            assert pix.dispatch("ORDNONE","test",sign("ORDNONE"),vip)==Pix.Route.UNBOUND;
+            assert !pix.webhook("ORDVIP","test","unsigned");
+            try { pix.webhook("ORDVIP","test",sign("ORDVIP")); throw new AssertionError(); }
+            catch(Webhook.Unbound expected) {}
+            assert balance==0 && attempts==2;
             try { pix.refresh(UUID.randomUUID(),intent.toString(),false); throw new AssertionError(); }
             catch(SecurityException expected) {}
             try { pix.confirm(user,UUID.randomUUID(),pack); throw new AssertionError(); }
@@ -126,6 +154,10 @@ final class Smoke implements Orders.Transport {
             })) {
                 var client=java.net.http.HttpClient.newHttpClient();
                 var url=java.net.URI.create("http://127.0.0.1:"+hook.port()+"/sandbox/gems/orders?data.id="+id+"&type=order");
+                var foreign=java.net.http.HttpRequest.newBuilder(java.net.URI.create(url.toString().replace(id,"ORDVIP")))
+                    .header("x-request-id","test").header("x-signature",sign("ORDVIP"))
+                    .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                assert client.send(foreign,java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode()==404;
                 for (var signature:List.of("invalid",sign(id))) {
                     var raw=java.net.http.HttpRequest.newBuilder(url).header("x-request-id","test")
                         .header("x-signature",signature).POST(java.net.http.HttpRequest.BodyPublishers.ofString("approved")).build();
@@ -169,6 +201,7 @@ final class Smoke implements Orders.Transport {
                 approve(j);
                 payment(j).addProperty("date_approved",Instant.ofEpochSecond(now).toString());
                 switch(key) {
+                    case "external_reference" -> j.addProperty(key,t.id()); // Plain VIP-style UUID is wrong even for the same intent.
                     case "array" -> j.add("currency",JsonParser.parseString("[\"BRL\"]"));
                     case "refunded" -> payment(j).addProperty("refunded_amount","0.01");
                     case "detail" -> payment(j).addProperty("status_detail","pending");

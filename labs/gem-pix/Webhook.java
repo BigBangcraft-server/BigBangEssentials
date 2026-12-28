@@ -8,6 +8,7 @@ import java.util.concurrent.*;
 
 /** Loopback upstream for a dedicated TLS ingress. Ignore the event body as a source of credit. */
 final class Webhook implements AutoCloseable {
+    static final class Unbound extends IOException {}
     interface Receiver {
         CompletableFuture<Boolean> receive(String id,String request,String signature);
     }
@@ -41,6 +42,7 @@ final class Webhook implements AutoCloseable {
         try (ex) {
             int status;
             try { status=check(ex); }
+            catch (ExecutionException failure) { status=failure.getCause() instanceof Unbound ? 404 : 503; }
             catch (Exception failure) { status=503; }
             ex.sendResponseHeaders(status,-1);
         }

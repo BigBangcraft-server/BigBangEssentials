@@ -76,6 +76,7 @@ public final class GemPixLab implements AutoCloseable {
     public CompletableFuture<Boolean> webhook(String id,String request,String signature) {
         return CompletableFuture.supplyAsync(()->{
             try { return pix.webhook(id,request,signature); }
+            catch (Webhook.Unbound e) { throw new CompletionException(e); }
             catch (Exception ex) { throw new CompletionException(new IOException("retry")); }
         },worker);
     }

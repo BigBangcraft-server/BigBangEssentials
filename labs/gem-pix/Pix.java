@@ -12,7 +12,15 @@ final class Pix implements AutoCloseable {
         String label() { return "%d gemas • R$ %d,%02d".formatted(gems,cents/100,cents%100); }
     }
     record Ticket(String id, UUID owner, Pack pack, long created, long deadline, String order,
-                  String payment, String state, String tx) {}
+                  String payment, String state, String tx, int referenceVersion) {
+        String reference() {
+            return switch(referenceVersion) {
+                case 0 -> id; // Original UUID, including retries after a lost create response.
+                case 1 -> "GEM"+id.replace("-","");
+                default -> throw new IllegalStateException("unsupported order reference");
+            };
+        }
+    }
     record Screen(Ticket ticket, String qr) {
         public String toString() { return ticket.state; }
     }
@@ -58,6 +66,18 @@ final class Pix implements AutoCloseable {
                 id TEXT PRIMARY KEY, owner TEXT NOT NULL, sku TEXT NOT NULL, gems INTEGER NOT NULL,
                 cents INTEGER NOT NULL, created INTEGER NOT NULL, deadline INTEGER NOT NULL,
                 ord TEXT COLLATE NOCASE UNIQUE, payment TEXT UNIQUE, state TEXT NOT NULL, tx TEXT UNIQUE)
+                """);
+            // Preserve historical references. A new intent and its format are persisted atomically.
+            try(var columns=s.executeQuery("SELECT 1 FROM pragma_table_info('pix') WHERE name='ref_version'")) {
+                if(!columns.next()) {
+                    try(var migration=db.createStatement()) {
+                        migration.execute("ALTER TABLE pix ADD COLUMN ref_version INTEGER NOT NULL DEFAULT 0 CHECK(ref_version IN (0,1))");
+                    }
+                }
+            }
+            s.execute("""
+                CREATE TRIGGER IF NOT EXISTS freeze_reference BEFORE UPDATE OF ref_version ON pix
+                BEGIN SELECT RAISE(ABORT,'immutable reference'); END
                 """);
             s.execute("CREATE UNIQUE INDEX IF NOT EXISTS active ON pix(owner) WHERE state NOT IN ('CLOSED','DONE','REVERSAL','REVIEW')");
             s.execute("""
@@ -105,7 +125,7 @@ final class Pix implements AutoCloseable {
             try (var r=s.executeQuery()) {
                 return r.next() ? new Ticket(r.getString(1),UUID.fromString(r.getString(2)),
                     new Pack(r.getString(3),r.getInt(4),r.getInt(5)),r.getLong(6),r.getLong(7),
-                    r.getString(8),r.getString(9),r.getString(10),r.getString(11)) : null;
+                    r.getString(8),r.getString(9),r.getString(10),r.getString(11),r.getInt("ref_version")) : null;
             }
         }
     }
@@ -127,24 +147,37 @@ final class Pix implements AutoCloseable {
         Ticket prior=find("id=?",id);
         if (prior==null) {
             long now=clock.instant().getEpochSecond();
-            update("INSERT INTO pix VALUES(?,?,?,?,?,?,?,NULL,NULL,'NEW',NULL)",
+            update("INSERT INTO pix(id,owner,sku,gems,cents,created,deadline,state,ref_version) VALUES(?,?,?,?,?,?,?,'NEW',1)",
                 id,owner.toString(),pack.sku,pack.gems,pack.cents,now,now+900);
         } else if (!prior.owner.equals(owner) || !prior.pack.equals(pack)) throw new SecurityException();
         return refresh(owner,id,false);
     }
 
+    enum Route { INVALID, VIP, GEMS, UNBOUND, CONFLICT }
+    @FunctionalInterface interface VipLookup { boolean owns(String order) throws Exception; }
+
     synchronized boolean webhook(String id, String request, String signature) throws Exception {
-        if (!orders.authentic(id,request,signature,clock.instant().getEpochSecond())) return false;
+        return switch(dispatch(id,request,signature,order->false)) {
+            case INVALID -> false;
+            case GEMS -> true;
+            default -> throw new Webhook.Unbound();
+        };
+    }
+
+    // Shared ingress must retain the original signed event for the VIP handler.
+    synchronized Route dispatch(String id,String request,String signature,VipLookup vip) throws Exception {
+        if (!orders.authentic(id,request,signature,clock.instant().getEpochSecond())) return Route.INVALID;
         Ticket t=find("ord=?",id);
-        if (t!=null) {
-            update("""
-                INSERT INTO notifications VALUES(?,?,unixepoch(),unixepoch(),1)
-                ON CONFLICT(id,request) DO UPDATE SET deliveries=deliveries+1,last_seen=unixepoch()
-                """,t.id,request);
-            // Retry GET even on redelivery. A previous notification may predate settlement.
-            refresh(t.owner,t.id,false);
-        }
-        return true;
+        // An authenticated Order may belong to VIP or arrive before a local bind.
+        if (vip.owns(id.toUpperCase(Locale.ROOT))) return t==null ? Route.VIP : Route.CONFLICT;
+        if (t==null) return Route.UNBOUND;
+        update("""
+            INSERT INTO notifications VALUES(?,?,unixepoch(),unixepoch(),1)
+            ON CONFLICT(id,request) DO UPDATE SET deliveries=deliveries+1,last_seen=unixepoch()
+            """,t.id,request);
+        // Retry GET even on redelivery. A previous notification may predate settlement.
+        refresh(t.owner,t.id,false);
+        return Route.GEMS;
     }
 
     private Screen save(Ticket t, String state, String tx, String qr) throws SQLException {
