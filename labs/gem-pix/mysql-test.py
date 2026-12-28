@@ -44,9 +44,13 @@ GRANT ALL ON {name}.* TO 'pixlab'@'127.0.0.1';
         config=root/"database.json"
         config.write_text(json.dumps(dict(enabled=True,required=True,type="MYSQL",
             mysql=dict(host="127.0.0.1",port=port,database=name,username="pixlab",password=password))))
+        # Reuse the disposable DB only. The EasyVIP suite excludes the standalone Pix module.
+        easyvip=os.environ.get("EASYVIP_TEST_ROOT")
+        profile="-PeasyVipFixture="+str(Path(easyvip).resolve()) if easyvip else "-PgemPixLab=true"
+        suite="*EasyVipWalletTest" if easyvip else "*GemPix*Test"
         cmd = ["./gradlew","--offline","--no-daemon","--no-configuration-cache","--no-parallel","--max-workers=2",
-            "-PgemPixLab=true","-PftbMods="+str(Path.home()/"Documentos/ChatGPT/bigbangcraft/cobblemon/servidor-teste/mods"),
-            ":common:test","--tests","*GemPix*Test","--tests","*StoreOffersTest","--tests","*GemShopTest",":fabric:remapJar"]
+            profile,"-PftbMods="+str(Path.home()/"Documentos/ChatGPT/bigbangcraft/cobblemon/servidor-teste/mods"),
+            ":common:test","--tests",suite,"--tests","*StoreOffersTest","--tests","*GemShopTest",":fabric:remapJar"]
         subprocess.run(cmd,cwd=Path(__file__).resolve().parents[2],env=dict(os.environ,PIX_LAB_CONFIG=str(config)),check=True)
     finally:
         if server.poll() is None:

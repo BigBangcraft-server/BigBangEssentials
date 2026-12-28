@@ -254,6 +254,10 @@ public final class GemShopMenu extends ChestMenu {
 
         private boolean pixAvailable() {
             if (!config.checkout()) return false;
+            if (EasyVipWallet.enabled()) {
+                try { return Boolean.TRUE.equals(easyVip().getMethod("available").invoke(null)); }
+                catch (ReflectiveOperationException | LinkageError unavailable) { return false; }
+            }
             var method=pixMethod();
             if (method==null) return false;
             try { return Boolean.TRUE.equals(method.getDeclaringClass().getMethod("available").invoke(null)); }
@@ -264,14 +268,15 @@ public final class GemShopMenu extends ChestMenu {
             screen(player,"home", "BigMon • Gemas", menu -> {
                 menu.galleryPage("home", balance);
                 boolean preview = pixAvailable();
-                menu.gallery.putBoolean("pixPreview", preview);
+                menu.gallery.putBoolean("pixPreview", preview && !EasyVipWallet.enabled());
+                menu.gallery.putBoolean("easyVipCheckout",preview && EasyVipWallet.enabled());
                 menu.gallery.putInt("count", (int) owned.stream().filter(GemsApi::isWing).count());
                 menu.put(20, Items.ELYTRA, "Asas • 50 gemas", AQUA, () -> category(player,"asas"),
                         "15 estilos permanentes", "Só você • Escolha uma asa");
                 menu.put(22, Items.AMETHYST_CLUSTER, "Safári • Boosters", LIGHT_PURPLE, () -> safari(player),
                         "Pokémon regionais, shiny e combos", "Use suas gemas • Efeitos individuais");
                 menu.put(24, Items.GOLD_INGOT, "Comprar gemas", GOLD, () -> packages(player),
-                        preview ? "Simular Pix e consultar pedido" : "Prévia • Pix indisponível",
+                        preview ? (EasyVipWallet.enabled()?"Comprar pelo EasyVIP":"Simular Pix e consultar pedido") : "Prévia • Pix indisponível",
                         "Pagamento separado do seu saldo");
                 if (preview) menu.glow(24);
                 menu.put(38, Items.CHEST, "Todas as categorias", AQUA, () -> categories(player));
@@ -292,7 +297,7 @@ public final class GemShopMenu extends ChestMenu {
                 for (var pack : config.packs()) {
                     menu.put(slot++,Items.DIAMOND,pack.gems()+" gemas • "+pack.price(), GOLD,available ? () -> menu.checkout(pack) : null,
                             "Pagamento em reais • Pix","Seu saldo de gemas não será usado",
-                            available ? "Simulação • Sem cobrança real" : "Prévia • Compra desativada");
+                            available ? (EasyVipWallet.enabled()?"Revisar no EasyVIP":"Simulação • Sem cobrança real") : "Prévia • Compra desativada");
                 }
                 menu.put(40,Items.CLOCK,"Pacotes e status do pedido",AQUA,available ? () -> menu.checkout(null) : null,
                         available ? "Abrir painel Pix • Sem débito de gemas" : "Painel Pix desativado");
@@ -461,6 +466,7 @@ public final class GemShopMenu extends ChestMenu {
                     String label = "gemshop".equals(tx.source()) ? tx.purpose() : switch (String.valueOf(tx.source())) {
                         case "event" -> "Evento";
                         case "webstore" -> "Loja";
+                        case "easyvip" -> "Compra pelo EasyVIP";
                         case "pix_sandbox" -> "Pix • Simulação";
                         default -> "Movimentação";
                     };
@@ -491,7 +497,20 @@ public final class GemShopMenu extends ChestMenu {
         }
     }
 
+    private static Class<?> easyVip() throws ClassNotFoundException {
+        return Class.forName("br.com.pedrodalben.easyvip.webstore.GemOrders");
+    }
+
     private void checkout(StoreOffers.Pack quote) {
+        if (EasyVipWallet.enabled()) {
+            try {
+                if (GemsApi.salesEnabled() && PermissionAPI.hasPermission(owner.getUUID(),BALANCE)
+                        && Boolean.TRUE.equals(easyVip().getMethod("open",ServerPlayer.class,int.class,int.class)
+                        .invoke(null,owner,quote==null?0:quote.gems(),quote==null?0:quote.cents()))) return;
+            } catch (ReflectiveOperationException | LinkageError ignored) {}
+            owner.sendSystemMessage(text("Compra pelo EasyVIP indisponível.",YELLOW));
+            return;
+        }
         try {
             var open=pixMethod();
             if (open!=null && Boolean.getBoolean("bigbangessentials.gems.pixSandbox") && GemsApi.salesEnabled()) {

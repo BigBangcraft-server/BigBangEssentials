@@ -87,8 +87,9 @@ final class StoreOffers {
         }
         return new Config("true".equals(b.getProperty("enabled")),amount(b.getProperty("regional")),
                 amount(b.getProperty("shiny")),amount(b.getProperty("combo")),
-                Boolean.getBoolean("bigbangessentials.gems.pixSandbox") && "false".equals(p.getProperty("enabled"))
-                        && "false".equals(p.getProperty("approved")) && packs.size()==5,
+                (EasyVipWallet.enabled() || Boolean.getBoolean("bigbangessentials.gems.pixSandbox"))
+                        && Boolean.toString(EasyVipWallet.enabled()).equals(p.getProperty("enabled"))
+                        && Boolean.toString(EasyVipWallet.enabled()).equals(p.getProperty("approved")) && packs.size()==5,
                 packs.size()==5 ? List.copyOf(packs) : List.of());
     }
 
