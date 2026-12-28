@@ -55,7 +55,7 @@ class EasyVipWalletTest {
             purchase.addProperty("attempt_id",UUID.randomUUID().toString());
             purchase.addProperty("expires_at",java.time.Instant.now().plusSeconds(600).toString());
             purchase.addProperty("status","pending_payment"); purchase.addProperty("preference_state","ready");
-            purchase.addProperty("amount_cents",990); purchase.addProperty("pix_ready",true);
+            purchase.addProperty("currency","BRL");purchase.addProperty("amount_cents",990); purchase.addProperty("pix_ready",true);
             purchase.addProperty("email_sent",false); purchase.add("items",new JsonArray());
             return purchase.deepCopy();
         }
@@ -121,7 +121,12 @@ class EasyVipWalletTest {
         var packages=temp.resolve("packages.properties");
         Files.writeString(packages,"enabled=true\napproved=true\np1=50,990\np2=110,1990\np3=240,3990\np4=520,7990\np5=1100,14990");
         try(var files=mockStatic(ResourceUtil.class);var managers=mockStatic(GemsManager.class);
-            var api=mockStatic(WebStoreFulfillmentService.class)) {
+            var api=mockStatic(WebStoreFulfillmentService.class);
+            var dispatcher=mockStatic(GemOrders.class,CALLS_REAL_METHODS)) {
+            // Keep thread-local test doubles on the test thread. Production uses a dedicated executor.
+            dispatcher.when(()->GemOrders.submit(anyString(),any(JsonObject.class))).thenAnswer(call->{
+                GemOrders.submit(call.getArgument(0),call.getArgument(1),Runnable::run);return null;
+            });
             files.when(()->ResourceUtil.getConfigFile("database.json")).thenReturn(config.toFile());
             files.when(()->ResourceUtil.getConfigPath("gem-shop/packages.properties")).thenReturn(packages);
             files.when(()->ResourceUtil.getConfigPath("gem-shop/safari.properties")).thenReturn(packages);
@@ -167,27 +172,36 @@ class EasyVipWalletTest {
                 ShopLedger.register(c,line,marker.getCode(),buyer.toString(),"BBS-1");return null;
             });
             var item=new JsonObject();item.addProperty("line_item_id",line);item.addProperty("sku",SKU);
-            item.addProperty("status","ready");item.addProperty("code_ready",true);
-            purchase.getAsJsonArray("items").add(item);purchase.addProperty("status","delivered");
+            item.addProperty("status","ready");item.addProperty("code_ready",false);
+            purchase.getAsJsonArray("items").add(item);purchase.addProperty("status","delivery_pending");
             purchase.addProperty("email_sent",true);purchase.addProperty("pix_ready",false);
             sql(db,"CREATE TRIGGER gem_failure BEFORE UPDATE ON bbe_gem_accounts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'");
             poll.invoke(null);
             assertEquals(0,wallet.getBalance(buyer).totalBalance());assertTrue(wallet.getHistory(buyer,1,20).isEmpty());
             sql(db,"DROP TRIGGER gem_failure");
-            sql(db,"CREATE TRIGGER receipt_failure BEFORE UPDATE ON easyvip_shop_keys FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'");
+            sql(db,"CREATE TRIGGER receipt_failure BEFORE UPDATE ON easyvip_gem_receipts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'");
             poll.invoke(null);assertEquals(50,wallet.getBalance(buyer).totalBalance());
-            assertEquals("pending",ShopLedger.state(buyer,"BBS-1"));
+            assertEquals("gem_crediting",ShopLedger.state(buyer,"BBS-1"));
             var receipt=wallet.getHistory(buyer,1,20).getFirst().transactionId();
             sql(db,"DROP TRIGGER receipt_failure");
             db.shutdown();SqlDatabaseManager.shutdown();db.initialize();SqlDatabaseManager.initialize(url,"pixlab",password);
             poll.invoke(null);poll.invoke(null);
             var fresh=new DatabaseGemsService(db,cfg);
+            assertEquals("gem_credited",ShopLedger.state(buyer,"BBS-1"));
+            assertEquals(receipt.toString(),GemOrders.receipt(line));
+            assertTrue(ShopLedger.syncPayload().getAsJsonArray("receipts").isEmpty());
+            SqlDatabaseManager.withConnection(c->{ GemOrders.confirm(c,line);return null; });
+            item.addProperty("status","used");purchase.addProperty("status","delivered");
+            poll.invoke(null);
             assertEquals("used",ShopLedger.state(buyer,"BBS-1"));
             assertEquals(50,fresh.getBalance(buyer).totalBalance());
             assertEquals(1,fresh.getHistory(buyer,1,20).size());
             assertEquals(receipt,fresh.getHistory(buyer,1,20).getFirst().transactionId());
             assertNull(ShopLedger.code(buyer,"BBS-1"));
             assertTrue(ShopLedger.requests(null,20).isEmpty());
+            cfg.balances.maxBalance=50;
+            assertThrows(IllegalArgumentException.class,()->GemOrders.credit(buyer,SKU,UUID.randomUUID().toString(),UUID.randomUUID().toString()));
+            assertEquals(50,fresh.getBalance(buyer).totalBalance());
             System.out.println("PASS cash > EasyVIP menu > Pix map > rollback > interrupted receipt > reconnect > 50 gems once");
         } finally { ShopService.stop(); SqlDatabaseManager.shutdown();db.shutdown();System.setProperties(saved); }
     }

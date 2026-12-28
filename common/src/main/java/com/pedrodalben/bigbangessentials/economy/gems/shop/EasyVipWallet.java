@@ -51,6 +51,12 @@ public final class EasyVipWallet {
         var result=wallet.credit(new GemCreditRequest(buyer,pack.amount,"easyvip","gem_pack",null,
                 "easyvip:gems:"+order,order,Map.of("sku",sku,"line",line,"currency","BRL",
                 "cents",Integer.toString(pack.cents),"server","bigmoncraft")));
+        if (!result.success() && result.failure()!=null) {
+            switch(result.failure()) {
+                case PERSISTENCE_FAILURE, SHUTTING_DOWN, DISABLED, UNKNOWN -> throw new IllegalStateException("gem_receipt_pending");
+                default -> throw new IllegalArgumentException("gem_receipt_review_"+result.failure().name());
+            }
+        }
         if (!result.success() || result.transactionId()==null) throw new IllegalStateException("gem_receipt_pending");
         return result.transactionId();
     }
