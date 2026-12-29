@@ -16,6 +16,7 @@ import java.util.UUID;
 public class NeoForgeTabPacketAdapter implements TabPacketAdapter {
     private static final Logger LOGGER = LoggerFactory.getLogger(NeoForgeTabPacketAdapter.class);
 
+    private final java.util.Set<UUID> sampled = new java.util.HashSet<>();
     private final ScoreboardTeamAdapter teamAdapter = new ScoreboardTeamAdapter();
 
     @Override
@@ -29,7 +30,12 @@ public class NeoForgeTabPacketAdapter implements TabPacketAdapter {
         if (target == null) return;
 
         try {
-            viewer.connection.send(displayPacket(targetId, displayName, viewer.registryAccess()));
+            var packet = displayPacket(targetId, displayName, viewer.registryAccess());
+            viewer.connection.send(packet);
+            if (viewer == target && sampled.size() < 32 && com.pedrodalben.bigbangessentials.tablist.config.TablistConfigLoader
+                    .getConfig().tablist.diagnostics.sampleSelfNames && sampled.add(targetId)) {
+                LOGGER.info("TAB self UPDATE_DISPLAY_NAME {}", packet.entries().getFirst().displayName().getString());
+            }
         } catch (Exception e) {
             LOGGER.error("Failed to send display name update for {} to viewer {}", target.getName().getString(), viewer.getName().getString(), e);
         }

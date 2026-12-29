@@ -53,6 +53,9 @@ public class TablistConfig {
     public static class PlayerListSection {
         public boolean enabled = true;
         public String defaultFormat = "{prefix}{tag}{name}{suffix}{afk}";
+        // Use {tag} for the combined badges so synthetic rows can render it empty.
+        public boolean combineRoleTags = false;
+        public List<String> hiddenTitles = List.of();
         public String nameSource = "NICK_OR_REAL";
         public Map<String, GroupFormatSection> groups = new java.util.HashMap<>();
         public Map<String, GroupFormatSection> players = new java.util.HashMap<>();
@@ -102,6 +105,8 @@ public class TablistConfig {
     public static class DiagnosticsSection {
         public boolean enabled = true;
         public int slowUpdateWarningMillis = 10;
+        // Opt-in sample of at most 32 distinct self packets per module load.
+        public boolean sampleSelfNames = false;
         public boolean logPacketStatistics = false;
     }
 }

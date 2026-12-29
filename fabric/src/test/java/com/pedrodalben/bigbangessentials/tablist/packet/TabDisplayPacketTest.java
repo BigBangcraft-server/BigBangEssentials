@@ -5,6 +5,8 @@ import com.pedrodalben.bigbangessentials.tablist.feature.playerlist.PlayerListFo
 import com.pedrodalben.bigbangessentials.tablist.feature.sorting.SortingFeature;
 import com.pedrodalben.bigbangessentials.tablist.state.TabPlayerState;
 import java.util.*;
+import com.pedrodalben.bigbangessentials.economy.magnata.MagnataManager;
+import com.pedrodalben.bigbangessentials.tags.TagManager;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.level.ServerPlayer;
@@ -100,5 +102,56 @@ class TabDisplayPacketTest {
         for (var viewer : players) {
             verify(adapter).updateDisplayName(viewer, first.getUUID(), Component.literal("§7[Iniciante]§r §d[Aurora]§r One"));
         }
+    }
+
+    @Test void combinedBadgesSurviveReconnectAndHolderChanges() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var config = new TablistConfig();
+        var rows = config.tablist.playerList;
+        rows.defaultFormat = "{tag}{name}{afk}";
+        rows.combineRoleTags = true;
+        rows.hiddenTitles = List.of("[Iniciante]", "[Aprendiz]", "[Desafiante]", "[Veterano]", "[Campeão]");
+        var names = new PlayerListFormattingFeature();
+        names.loadConfig(config);
+        var id = UUID.randomUUID();
+        var player = mock(ServerPlayer.class);
+        when(player.getUUID()).thenReturn(id);
+        when(player.getName()).thenReturn(Component.literal("Sample"));
+        var state = new TabPlayerState(id, "Sample");
+        var manager = mock(MagnataManager.class);
+        var tags = mock(TagManager.class);
+        try (var mm = mockStatic(MagnataManager.class); var tm = mockStatic(TagManager.class)) {
+            mm.when(MagnataManager::getInstance).thenReturn(manager);
+            tm.when(TagManager::getInstance).thenReturn(tags);
+            when(manager.isEnabled()).thenReturn(true);
+            for (String rank : rows.hiddenTitles) {
+                state.setPrefix("&6" + rank + "&r ");
+                assertEquals("Sample", selfRow(names, player, state));
+            }
+            state.setTag("&d[Builder]");
+            when(tags.getSelectedChatTag(player)).thenReturn("&d[Builder] §r");
+            assertEquals("[Builder] Sample", selfRow(names, player, state));
+            when(tags.getSelectedChatTag(player)).thenReturn("");
+            assertEquals("Sample", selfRow(names, player, state));
+            state.setPrefix("&8[&6&lDIRETOR&8] &r");
+            state.setSuffix(" &b[Maré]&r");
+            when(manager.getCurrentMagnataUuid()).thenReturn(id);
+            assertEquals("[DIRETOR] [Maré] [Magnata] Sample", selfRow(names, player, state));
+            names.onQuit(player, mock(TabPacketAdapter.class));
+            assertEquals("[DIRETOR] [Maré] [Magnata] Sample", selfRow(names, player, state));
+            when(manager.getCurrentMagnataUuid()).thenReturn(UUID.randomUUID());
+            assertEquals("[DIRETOR] [Maré] Sample", selfRow(names, player, state));
+        }
+    }
+
+    private String selfRow(PlayerListFormattingFeature names, ServerPlayer player, TabPlayerState state) {
+        var adapter = mock(TabPacketAdapter.class);
+        names.updatePlayer(player, state, null, adapter, null);
+        var value = org.mockito.ArgumentCaptor.forClass(Component.class);
+        verify(adapter).updateDisplayName(eq(player), eq(state.getUuid()), value.capture());
+        var packet = NeoForgeTabPacketAdapter.displayPacket(state.getUuid(), value.getValue(), RegistryAccess.EMPTY);
+        return net.minecraft.ChatFormatting.stripFormatting(packet.entries().getFirst().displayName().getString())
+                .replaceAll(" +", " ");
     }
 }

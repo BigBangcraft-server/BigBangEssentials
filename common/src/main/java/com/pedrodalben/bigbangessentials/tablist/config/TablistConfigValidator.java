@@ -35,7 +35,7 @@ public class TablistConfigValidator {
             LOGGER.info("'tablist.performance.componentCacheSize' is loaded but not yet implemented. The value is preserved for future use.");
         }
         if (tablist.diagnostics.enabled) {
-            LOGGER.info("'tablist.diagnostics' section is loaded but not yet implemented. Slow-update warnings and packet statistics are planned features.");
+            LOGGER.info("TAB self packet sampling: {}. Slow-update warnings and packet statistics are planned features.", tablist.diagnostics.sampleSelfNames);
         }
         if (tablist.objectives.belowName.enabled) {
             LOGGER.error("'tablist.objectives.belowName.enabled' is true but belowName objective is NOT IMPLEMENTED. This setting will be ignored.");
