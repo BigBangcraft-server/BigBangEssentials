@@ -20,7 +20,19 @@ jobs:
         run: |
           bash tools/mochila/check.sh
           echo 1702 > build_number.txt
-          ./gradlew --no-daemon --no-configuration-cache --continue --no-parallel --max-workers=3 -Dorg.gradle.jvmargs=-Xmx3G :fabric:assemble :common:test --tests '*WingEquipmentTest' --tests '*GemShopTest' --tests '*StoreOffersTest' :fabric:test --tests '*WingTrialTest' --tests '*NaturalWingTest'
+          ./gradlew -I tools/wing-perks/native.gradle --no-daemon --no-configuration-cache --continue --no-parallel --max-workers=3 -Dorg.gradle.jvmargs=-Xmx3G :fabric:assemble :common:test --tests '*WingEquipmentTest' --tests '*GemShopTest' --tests '*StoreOffersTest' :fabric:test --tests '*WingTrialTest' --tests '*NaturalWingTest' --tests '*WingZoneStudyTest' --tests '*NativePositionTest'
+      - name: Resultados dos testes
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree.ElementTree import parse
+          for path in Path('.').glob('*/build/test-results/test/TEST-*.xml'):
+              suite=parse(path).getroot()
+              print(path.name, suite.get('tests'), suite.get('errors'), suite.get('failures'))
+              for node in suite.iter('failure'):
+                  print(node.get('message','')[:300],(node.text or '')[:1200])
+          PY
       - name: Conferir JAR de homologação
         run: |
           cd fabric/build/libs
