@@ -211,7 +211,7 @@ public final class Regions implements RegionModule {
                 if (mod.isEmpty()) return false;
                 String version = mod.get().getMetadata().getVersion().getFriendlyString();
                 if ("0.5.4".equals(version)) return false;
-                if (!"0.5.5".equals(version)) return true;
+                if (!"0.5.5".equals(version) && !"0.5.12".equals(version)) return true;
                 return !Boolean.FALSE.equals(Api.PLAYER.invoke(null, player))
                         || block != null && !Boolean.FALSE.equals(Api.BLOCK.invoke(null, player.serverLevel(), block));
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
