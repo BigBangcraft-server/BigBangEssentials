@@ -52,6 +52,7 @@ public class FabricModEntrypoint implements ModInitializer {
         com.pedrodalben.bigbangessentials.fabric.regions.Regions.register();
         com.pedrodalben.bigbangessentials.fabric.regions.LeafDecay.register();
         com.pedrodalben.bigbangessentials.economy.gems.wings.WingTrial.register();
+        com.pedrodalben.bigbangessentials.economy.gems.wings.BenefitFeed.register();
         com.pedrodalben.bigbangessentials.fabric.sidebar.PortoSidebar.register();
 
         // Register Fabric-specific events

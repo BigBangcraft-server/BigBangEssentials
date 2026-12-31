@@ -268,6 +268,28 @@ public final class WingTrial {
         }
     }
 
+    // Never consume an action, advance the cursor or issue a grant from the HUD.
+    record Readout(String id, String badge, String state, int seconds) {}
+    static Readout readout(ServerPlayer p) {
+        var t = current(p);
+        if (t == null || t.previous.isEmpty()) return new Readout("", "", "Sem benefício confirmado", 0);
+        String id = t.previous;
+        String badge = publishedBadge(id).orElse("");
+        if (badge.isEmpty()) return new Readout(id, "", "Sem bônus publicado", 0);
+        if (t.multiplayer && WingEquipment.conflicts(p.getUUID()))
+            return new Readout(id, badge, "Pausado pelo chapéu", 0);
+        if (CombatTracker.isInCombat(p)) return new Readout(id, badge, "Em combate", 0);
+        if (!p.getActiveEffects().isEmpty()) return new Readout(id, badge, "Outro efeito ativo", 0);
+        if (t.tick() < t.safeAfter)
+            return new Readout(id, badge, "Aguardando", (int)((t.safeAfter - t.tick() + 19) / 20));
+        boolean local = id.equals("wing_02") || id.equals("wing_04");
+        if (local && !NaturalIsolation.alone(p)) return new Readout(id, badge, "Outro jogador por perto", 0);
+        if (t.session(local) == null) return new Readout(id, badge, "Sem confirmação", 0);
+        long remaining = t.cursor.nextSecond() - t.tick()/20;
+        if (remaining > 0) return new Readout(id, badge, "Recarga", (int)Math.min(3600L, remaining));
+        return new Readout(id, badge, "Disponível", 0);
+    }
+
     private Session session() { return session(false); }
 
     private Session session(boolean isolatedEncounter) {

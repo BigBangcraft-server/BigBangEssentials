@@ -181,7 +181,6 @@ public final class Backpacks implements ModInitializer {
         String title = id == null ? "Minhas mochilas" : "Mochila " + number;
         p.openMenu(new SimpleMenuProvider((sync, inv, viewer) ->
                 new Menu(sync, p, contents, id, numbers), Component.literal(title)));
-        if (id != null) p.sendSystemMessage(Component.literal("Clique para mover a pilha ou use o botão direito para mover 1."));
     }
 
     private final class Menu extends ChestMenu {
