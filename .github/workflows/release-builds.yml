@@ -1,0 +1,73 @@
+name: Release builds
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Fabric and NeoForge 1.21.1, Forge 1.20.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+          cache: gradle
+
+      - name: Build all loaders
+        run: |
+          # The root build increments this counter during configuration.
+          echo "$((GITHUB_RUN_NUMBER - 1))" > build_number.txt
+          ./gradlew --no-daemon --no-configuration-cache --continue --no-parallel --max-workers=3 \
+            -Dorg.gradle.jvmargs=-Xmx3G :fabric:assemble :neoforge:assemble :forge:assemble
+
+      - name: Verify and collect distribution JARs
+        run: |
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          suffix="${version}+build.${GITHUB_RUN_NUMBER}.jar"
+          mkdir dist
+          collect_jar() {
+            local jar="$1-$suffix"
+            unzip -tq "$jar" "$2"
+            test "$(unzip -p "$jar" build_number.txt)" = "$GITHUB_RUN_NUMBER"
+            cp "$jar" "dist/bigbangessentials-$3-$suffix"
+          }
+          collect_jar fabric/build/libs/bigbangessentials-fabric fabric.mod.json fabric-1.21.1
+          collect_jar neoforge/build/libs/bigbangessentials META-INF/neoforge.mods.toml neoforge-1.21.1
+          collect_jar forge/build/libs/bigbangessentials-forge-1.20.1 META-INF/mods.toml forge-1.20.1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bigbangessentials
+          path: dist/*.jar
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Attach JARs to the published release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bigbangessentials
+          path: dist
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/*.jar --repo "$GITHUB_REPOSITORY"

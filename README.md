@@ -572,6 +572,7 @@ Abra o diretório no IntelliJ IDEA como projeto Gradle. A sincronização baixar
 |---|---|---|
 | Fabric | `fabric/build/libs/` | `bigbangessentials-fabric-<version>+build.<N>.jar` |
 | NeoForge | `neoforge/build/libs/` | `bigbangessentials-<version>+build.<N>.jar` |
+| Forge | `forge/build/libs/` | `bigbangessentials-forge-1.20.1-<version>+build.<N>.jar` |
 
 ---
 
@@ -591,11 +592,11 @@ Testes MySQL exigem Docker ou variáveis de ambiente `BBE_TEST_MYSQL_*`.
 
 ## Releases
 
-Atualmente não há releases publicados oficialmente no GitHub. Para usar o mod:
+O [workflow Release builds](https://github.com/BigBangcraft-server/BigBangEssentials/actions/workflows/release-builds.yml) compila a tag de cada release ou pré-release publicada no GitHub. Atualize `mod_version` em `gradle.properties` antes de criar a tag. O número da execução identifica a build. A automação usa `assemble` e verifica o descritor de cada loader no JAR. Os testes são executados separadamente.
 
-1. Compile a partir do código: `./gradlew build`
-2. Os JARs estarão em `fabric/build/libs/` e `neoforge/build/libs/`
-3. Consulte o `CHANGELOG.md` para histórico de versões
+Quando as três builds passam, o workflow anexa à [release](https://github.com/BigBangcraft-server/BigBangEssentials/releases) os JARs de Fabric e NeoForge para Minecraft 1.21.1 e de Forge para 1.20.1. O nome de cada arquivo identifica o loader e a versão do Minecraft.
+
+Para testar sem publicar, use **Actions → Release builds → Run workflow**. Baixe os três JARs no artefato `bigbangessentials` da execução. Criar apenas uma tag ou salvar um rascunho não dispara a compilação.
 
 ---
 

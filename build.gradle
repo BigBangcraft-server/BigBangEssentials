@@ -79,7 +79,18 @@ subprojects {
     }
 
     repositories {
-        mavenCentral()
+        def central = mavenCentral()
+        // Resolve jarJar version ranges without querying Minecraft mirrors for each library.
+        exclusiveContent {
+            forRepositories(central)
+            filter {
+                includeModule 'org.java-websocket', 'Java-WebSocket'
+                includeModule 'org.yaml', 'snakeyaml'
+                includeModule 'com.zaxxer', 'HikariCP'
+                includeModule 'org.xerial', 'sqlite-jdbc'
+                includeModule 'com.mysql', 'mysql-connector-j'
+            }
+        }
         flatDir {
             dirs rootProject.file('libs')
         }
@@ -95,16 +106,13 @@ subprojects {
             }
         }
         maven {
-            name = "LuckPerms"
-            url = "https://maven.luckperms.net/"
-        }
-        maven {
             name = "Architectury"
             url = "https://maven.architectury.dev/"
         }
         maven {
             name = "FTB"
-            url = "https://maven.ftb.dev/"
+            url = "https://maven.ftb.dev/releases/"
+            content { includeGroup "dev.ftb.mods" }
         }
         maven {
             name = "Cobblemon"

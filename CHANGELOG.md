@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Build Fabric and NeoForge for 1.21.1 and Forge for 1.20.1 on GitHub release publication. Attach the three JARs after a successful build and allow manual builds without publishing.
+
 - Recognize BigBangGyms 0.5.12 for wing benefits. Keep both conquest vetoes and reject unrecognized versions.
 
 - Add optional wardrobe cards and per-category purchase gates in the gem shop. Check permanent hat, backpack and effect receipts against the approved price and ID. Existing wing offers and EasyVIP checkout remain independent.
