@@ -1,0 +1,21 @@
+name: Verificar benefícios em Fabric
+on:
+  push:
+    branches: [codex/validar-beneficios-31]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validar Fabric e regressões de benefícios
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache --continue --no-parallel --max-workers=3 -Dorg.gradle.jvmargs=-Xmx3G :fabric:assemble :common:test --tests '*WingEquipmentTest' --tests '*GemShopTest' --tests '*StoreOffersTest'
