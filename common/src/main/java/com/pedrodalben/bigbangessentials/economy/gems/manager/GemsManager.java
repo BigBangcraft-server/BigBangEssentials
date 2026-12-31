@@ -1160,6 +1160,22 @@ public class GemsManager {
         }
     }
 
+    /** Even a pending or inconsistent record blocks assisted withdrawal. */
+    public List<String> backpackRecoveryVetoes(UUID player) {
+        String prefix = GemShop.prefix(player);
+        if (!shopAvailable()) throw new IllegalStateException("Gem storage unavailable");
+        var database = databaseBackend();
+        if (database != null) return database.backpackRecoveryVetoes(player);
+        stateLock.readLock().lock();
+        try {
+            if (dataIntegrityError || currentState == null) throw new IllegalStateException("Gem state unavailable");
+            return com.pedrodalben.bigbangessentials.economy.gems.shop.Wardrobe.Category.BAG.products.stream()
+                    .filter(id -> currentState.idempotencyRecords.containsKey(prefix + id)).toList();
+        } finally {
+            stateLock.readLock().unlock();
+        }
+    }
+
     public boolean safariPaid(UUID player, String kind, UUID receipt, long price) {
         if (!shopAvailable()) throw new IllegalStateException("Gem storage unavailable");
         String key = GemShop.safariKey(player,kind,receipt);

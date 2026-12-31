@@ -10,6 +10,24 @@ import java.util.UUID;
 /** Only a fresh temporary directory, no running server or wallet. */
 final class RecoveryChecks {
     public static void main(String[] args) throws Exception {
+        var stacks = new String[54];
+        for (int i = 0; i < stacks.length; i++) stacks[i] = "stack-" + i;
+        var received = new java.util.HashSet<String>();
+        assert Transfer.withdrawal(54, i -> true, i -> false).isEmpty();
+        for (int expected : new int[]{36, 18, 0}) {
+            var destination = new String[36];
+            var batch = Transfer.withdrawal(54, i -> stacks[i] != null, i -> destination[i] == null);
+            assert batch.size() == expected;
+            for (var move : batch) {
+                assert destination[move.destination()] == null;
+                String item = stacks[move.source()];
+                assert item != null && received.add(item);
+                destination[move.destination()] = item;
+                stacks[move.source()] = null;
+            }
+        }
+        assert received.size() == 54;
+        System.out.println("PASS full inventory, 54 distinct stacks in 36 + 18, empty retry");
         var world = Files.createTempDirectory("bbe-recovery-fixture-");
         var owner = UUID.randomUUID();
         var id = "mochila_polar";

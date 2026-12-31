@@ -130,7 +130,7 @@ public final class Backpacks implements ModInitializer {
             if (!recovery) return paid;
             // Also veto inconsistent positive receipts (e.g. wrong amount).
             var vetoes = new java.util.ArrayList<>(paid);
-            vetoes.addAll(wallet.entitlements(owner));
+            vetoes.addAll(wallet.backpackRecoveryVetoes(owner));
             return List.copyOf(vetoes);
         })
             .orTimeout(2, TimeUnit.SECONDS).whenComplete((paid, problem) -> p.server.execute(() -> {

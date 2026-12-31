@@ -185,6 +185,17 @@ public final class DatabaseGemsService implements GemsService {
             .distinct().toList();
     }
 
+    /** Even a pending or inconsistent record blocks assisted withdrawal. */
+    public List<String> backpackRecoveryVetoes(UUID player) {
+        String prefix = GemShop.prefix(player);
+        var keys = database.getExecutor().queryList("gems.recoveryVetoes",
+                "SELECT idempotency_key FROM bbe_gem_operations WHERE idempotency_key LIKE ?",
+                s -> s.setString(1, prefix + "%"), r -> r.getString(1)).join();
+        return keys.stream().filter(k -> k.startsWith(prefix)).map(k -> k.substring(prefix.length()))
+                .filter(com.pedrodalben.bigbangessentials.economy.gems.shop.Wardrobe.Category.BAG.products::contains)
+                .distinct().toList();
+    }
+
     public boolean safariPaid(UUID player, String key, long price) {
         return query("SELECT status FROM bbe_gem_operations WHERE player_uuid=? AND idempotency_key=? "
                 + "AND operation_type='DEBIT' AND source='gemshop' AND amount=?",

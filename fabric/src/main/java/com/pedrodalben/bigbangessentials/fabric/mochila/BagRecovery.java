@@ -26,13 +26,9 @@ final class BagRecovery {
         var bag = BagStorage.read(p,id);
         var inventory = p.getInventory();
         var moves = new ArrayList<Move>();
-        int dest = 0;
-        for (int slot = 0; slot < BagStorage.SIZE; slot++) {
-            var item = bag.getItem(slot);
-            if (item.isEmpty()) continue;
-            while (dest < 36 && !inventory.getItem(dest).isEmpty()) dest++;
-            if (dest == 36) break;
-            moves.add(new Move(slot, dest++, item.copy()));
+        for (var move : Transfer.withdrawal(BagStorage.SIZE, slot -> !bag.getItem(slot).isEmpty(),
+                slot -> inventory.getItem(slot).isEmpty())) {
+            moves.add(new Move(move.source(), move.destination(), bag.getItem(move.source()).copy()));
         }
         if (moves.isEmpty()) return 0;
 

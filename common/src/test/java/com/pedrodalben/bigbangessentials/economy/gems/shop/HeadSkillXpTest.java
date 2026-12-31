@@ -15,6 +15,36 @@ class HeadSkillXpTest {
         assertFalse(HeadSkillXp.acceptsReceipt("head_unknown", 15));
         assertTrue(HeadSkillXp.acceptsReceipt("wing_01", 50));
         assertTrue(HeadSkillXp.acceptsReceipt("mochila_raio", 25));
+        assertFalse(HeadSkillXp.acceptsReceipt("mochila_raio", 24));
+        assertFalse(HeadSkillXp.acceptsReceipt("mochila_unknown", 25));
+        assertTrue(HeadSkillXp.acceptsReceipt("effects_raio", 20));
+        assertFalse(HeadSkillXp.acceptsReceipt("effects_raio", 21));
+        assertFalse(HeadSkillXp.acceptsReceipt("effects_unknown", 20));
+    }
+
+    @Test void eachSelectionCanOnlyBoostItsOwnSkillAndNeverBothXpChannels() {
+        String prefix = "bigbangessentials.gems.headXp.";
+        var saved = new HashMap<String,String>();
+        for (String key : List.of(prefix+"enabled", prefix+"preview23", "bigbangskills.headPractice.enabled"))
+            saved.put(key, System.setProperty(key, "true"));
+        try {
+            UUID owner = UUID.randomUUID();
+            assertEquals(23, new HashSet<>(HeadSkillXp.SKILLS.values()).size());
+            HeadSkillXp.SKILLS.forEach((head, target) -> {
+                saved.put(prefix+head, System.setProperty(prefix+head, "4"));
+                HeadSkillXp.bind(player -> owner.equals(player) ? head : null);
+                for (String skill : HeadSkillXp.SKILLS.values()) {
+                    boolean practice = Set.of("salvage", "smelting").contains(skill);
+                    int rate = target.equals(skill) ? 4 : 0;
+                    assertEquals(practice ? 0 : rate, HeadSkillXp.percent(owner, skill));
+                    assertEquals(practice ? rate : 0, HeadSkillXp.practicePercent(owner, skill));
+                    assertEquals(0, HeadSkillXp.percent(UUID.randomUUID(), skill));
+                }
+            });
+        } finally {
+            HeadSkillXp.bind(player -> null);
+            saved.forEach((k,v) -> { if (v == null) System.clearProperty(k); else System.setProperty(k,v); });
+        }
     }
 
     @Test void practiceIsSeparateFromNormalRates() {
