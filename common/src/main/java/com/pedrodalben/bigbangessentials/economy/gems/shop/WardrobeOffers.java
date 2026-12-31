@@ -56,26 +56,31 @@ final class WardrobeOffers {
         return catalog;
     }
 
-    // Headwear must remain preview-only until the 23 skill mappings have been certified.
-    private static boolean saleable(String category, boolean bags) {
-        return "effects".equals(category) || bags && "mochila".equals(category);
+    // Independent release gates. A preview never opens sales.
+    private static boolean saleable(GemCatalog.Product item) {
+        String category = item.category();
+        if ("head".equals(category))
+            return Boolean.getBoolean("bigbangessentials.gems.wardrobe.heads")
+                    && Wardrobe.Category.HEAD.products.contains(item.id()) && HeadSkillXp.configuredRate(item.id()) > 0;
+        return "effects".equals(category) && Boolean.getBoolean("bigbangessentials.gems.wardrobe.effects")
+            || "mochila".equals(category) && Wardrobe.bagsAvailable();
     }
 
     static GemCatalog append(GemCatalog base) {
         if (!enabled() || base.categories().size() > 18 || Approved.CATALOG.isEmpty()) return base;
         var extra = Approved.CATALOG.get();
         var categories = new ArrayList<>(base.categories());
-        boolean bags = Wardrobe.bagsAvailable();
+        boolean heads = Wardrobe.Category.HEAD.products.size() == HeadSkillXp.SKILLS.size();
         for (var category : extra.categories())
-            if (saleable(category.id(), bags)) categories.add(category);
+            if (heads || !"head".equals(category.id())) categories.add(category);
         var products = new ArrayList<>(base.products());
         for (var product : extra.products())
-            if (saleable(product.category(), bags)) products.add(product);
+            if (heads || !"head".equals(product.category())) products.add(product);
         return new GemCatalog(categories, products);
     }
 
     static boolean approved(GemCatalog.Product item) {
-        return enabled() && saleable(item.category(), Wardrobe.bagsAvailable())
+        return enabled() && saleable(item)
             && Approved.CATALOG.filter(c -> c.products().contains(item)).isPresent();
     }
 }

@@ -4,6 +4,8 @@ All notable changes to the BigBangEssentials project will be documented in this 
 
 ## Unreleased
 
+- Add optional wardrobe cards and per-category purchase gates in the gem shop. Check permanent hat, backpack and effect receipts against the approved price and ID. Existing wing offers and EasyVIP checkout remain independent.
+
 - In the player list, enable `combineRoleTags` with `{tag}{name}{afk}` to combine role, authorized selected tag, VIP and current Magnata. Set `hiddenTitles` to the formatted labels without colors (e.g. `["[Iniciante]"]`). Chat and overhead names retain their own formats.
 
 - Expose optional gem gallery v2 presentation on Fabric. Preserve v1 slots, purchase validation and the vanilla view. Distinguish paused Safari redemptions from missing prices.

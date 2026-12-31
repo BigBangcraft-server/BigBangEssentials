@@ -112,6 +112,28 @@ public final class GemShopMenu extends ChestMenu {
         gallery.putLong("held", balance.heldBalance());
     }
 
+    private void wearableInfo(int slot, GemCatalog.Product product, boolean mine, boolean available) {
+        var entry = new CompoundTag();
+        entry.putString("id", product.id());
+        entry.putLong("cost", product.price());
+        entry.putBoolean("owned", mine);
+        entry.putBoolean("available", available);
+        entry.putString("detail", wearableDetail(product, mine || available));
+        gallery.put("slot" + slot, entry);
+    }
+
+    private static String wearableDetail(GemCatalog.Product product, boolean accessible) {
+        if (!accessible && product.category().equals("mochila")) return "Visual de mochila • Armazenamento indisponível";
+        if ("head".equals(product.category())) {
+            String skill = HeadSkillXp.SKILLS.get(product.id());
+            int rate = HeadSkillXp.configuredRate(product.id());
+            String kind = "salvage".equals(skill) || "smelting".equals(skill) ? "prática local" : "XP elegível";
+            String benefit = accessible && rate > 0 ? " • +" + rate + "% de " + kind + " ao equipar" : "";
+            return product.description() + " • " + skill + benefit;
+        }
+        return product.description();
+    }
+
     private void wingInfo(int slot, GemCatalog.Product product, boolean mine) {
         var entry = new CompoundTag();
         entry.putString("id", product.id());
@@ -349,10 +371,15 @@ public final class GemShopMenu extends ChestMenu {
 
         void categories(ServerPlayer player) {
             screen(player,"categories", "Usar gemas", menu -> {
+                if (catalog.categories().stream().map(GemCatalog.Category::id).toList()
+                        .equals(List.of("asas", "head", "mochila", "effects"))) {
+                    menu.galleryPage("categories", balance);
+                }
                 menu.put(40,Items.AMETHYST_CLUSTER,"Safári",LIGHT_PURPLE,() -> safari(player));
                 int i = 0;
                 for (var c : catalog.categories())
-                    menu.put(catalog.categories().size() == 1 ? 22 : slot(i++), item(c.icon()), c.name(), GREEN, () -> category(player, c.id()), c.description());
+                    menu.put(catalog.categories().size() == 1 ? 22 : slot(i++), item(c.icon()), c.name(), GREEN, () -> category(player, c.id()), "mochila".equals(c.id()) && !Wardrobe.bagsAvailable()
+                            ? "25 gemas cada • Apenas prévia" : c.description());
             });
         }
 
@@ -361,6 +388,10 @@ public final class GemShopMenu extends ChestMenu {
         }
 
         void category(ServerPlayer player, String id, String anchor) {
+            category(player, id, anchor, false);
+        }
+
+        void category(ServerPlayer player, String id, String anchor, boolean previous) {
             var group = catalog.categories().stream().filter(c -> id.equals(c.id())).findFirst();
             if (group.isEmpty()) { categories(player); return; }
             var pages = catalog.pages(id);
@@ -374,11 +405,18 @@ public final class GemShopMenu extends ChestMenu {
                             && (p.price() == 50 || owned.contains(p.id())))) {
                     menu.galleryPage("wings", balance);
                 }
+                if (Wardrobe.reserved(id, "")) {
+                    menu.galleryPage("wardrobe", balance);
+                    menu.gallery.putString("category", id);
+                    menu.gallery.putInt("page", page);
+                    menu.gallery.putInt("totalItems", pages.stream().mapToInt(List::size).sum());
+                    menu.gallery.putBoolean("lastPage", previous);
+                }
                 if (pages.size() > 1) {
                     menu.put(40, Items.SPYGLASS, "Buscar por nome • A–Z", AQUA,
                         () -> index(player, group.get(), pages, page), "Veja os nomes de cada página");
                     if (page > 0) menu.put(48, Items.ARROW, "Anterior • " + page, YELLOW,
-                        () -> category(player, id, pages.get(page - 1).getFirst().id()));
+                        () -> category(player, id, pages.get(page - 1).getFirst().id(), true));
                     if (page + 1 < pages.size()) menu.put(50, Items.ARROW, "Próxima • " + (page + 2), YELLOW,
                         () -> category(player, id, pages.get(page + 1).getFirst().id()));
                 }
@@ -396,15 +434,17 @@ public final class GemShopMenu extends ChestMenu {
                         continue;
                     }
                     boolean cosmetic = Wardrobe.reserved(id, p.id());
-                    Runnable action = mine ? null : () -> confirm(player, p);
+                    boolean available = !cosmetic || WardrobeOffers.approved(p);
+                    Runnable action = mine || !available ? null : () -> confirm(player, p);
+                    if (cosmetic) menu.wearableInfo(index, p, mine, available);
                     if (mine && cosmetic) action = menu::fitting;
-                    String status = !mine ? p.price() + " gemas • Ver detalhes"
+                    String status = !mine && !available ? p.price() + " gemas • Compra indisponível" : !mine ? p.price() + " gemas • Ver detalhes"
                         : cosmetic ? "✓ Na coleção • Equipar no provador" : "✓ Na coleção • "+p.price()+" gemas";
                     menu.put(index, GemsApi.isWing(p.id()) ? Items.CLAY_BALL : item(p.icon()), p.name(), mine ? GREEN : AQUA,
                         action, status, WingBenefits.publishedPreview(p.id())
                             .map(effect -> effect.summary() + (effect.cooldownSeconds() > 0
                                 ? " • intervalo " + effect.cooldownSeconds() + " s" : "") + " • " + p.description())
-                            .orElse(p.description()));
+                            .orElse(wearableDetail(p, mine || available)));
                     menu.wingModel(index,p);
                     if (GemsApi.isWing(p.id())) menu.wingInfo(index, p, mine);
                     if (mine) menu.glow(index);
@@ -436,13 +476,22 @@ public final class GemShopMenu extends ChestMenu {
         }
 
         void confirm(ServerPlayer player, GemCatalog.Product p) {
-            if (Wardrobe.reserved(p.category(), p.id()) && !canShopWardrobe(player)) return;
+            boolean wearable = Wardrobe.reserved(p.category(), p.id());
+            if (wearable && (!canShopWardrobe(player) || !WardrobeOffers.approved(p))) {
+                request(player, p.category(), null, 0);
+                return;
+            }
             if (GemsApi.isWing(p.id()) && !requireWings(player)) return;
             screen(player,"confirm", "Usar " + p.price() + " gemas?", menu -> {
                 String requirement = GemsApi.isWing(p.id()) ? "Requer o Addons atualizado" : "Compra permanente";
-                menu.put(22, GemsApi.isWing(p.id()) ? Items.CLAY_BALL : item(p.icon()), p.name(), AQUA, null, WingBenefits.storefront(p.id(), p.description()), requirement,
+                menu.put(22, GemsApi.isWing(p.id()) ? Items.CLAY_BALL : item(p.icon()), p.name(), AQUA, null, WingBenefits.storefront(p.id(), wearableDetail(p, true)), requirement,
                     "Custo • " + p.price() + " gemas");
                 menu.wingModel(22,p);
+                if (wearable) {
+                    menu.galleryPage("wardrobe_confirm", balance);
+                    menu.gallery.putString("category", p.category());
+                    menu.wearableInfo(22, p, false, true);
+                }
                 if (GemsApi.isWing(p.id())) {
                     menu.galleryPage("wing_confirm", balance);
                     menu.wingInfo(22, p, false);

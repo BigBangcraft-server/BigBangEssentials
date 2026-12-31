@@ -22,6 +22,7 @@ class WardrobeOffersTest {
         Wardrobe.installBagStorage(() -> true);
         saved.put("bigbangessentials.gems.wardrobe.bags", System.setProperty("bigbangessentials.gems.wardrobe.bags","true"));
         for (String key : FLAGS) saved.put(key, System.setProperty(key, "true"));
+        saved.put("bigbangessentials.gems.wardrobe.effects", System.setProperty("bigbangessentials.gems.wardrobe.effects","true"));
         saved.put("bigbangessentials.gems.sales", System.clearProperty("bigbangessentials.gems.sales"));
     }
 
@@ -59,9 +60,20 @@ class WardrobeOffersTest {
         System.setProperty("bigbangessentials.gems.wardrobe.bags","true");
         Wardrobe.installBagStorage(() -> { throw new IllegalStateException("offline"); });
         var remaining = WardrobeOffers.append(wings);
-        assertEquals(27,remaining.products().size());
+        assertEquals(39,remaining.products().size());
         assertFalse(WardrobeOffers.approved(bag));
         assertTrue(WardrobeOffers.approved(remaining.products().getLast()));
+    }
+
+    @Test void previewDoesNotAuthorizeAnEffectOrDebit() {
+        var catalog = WardrobeOffers.append(wings);
+        var effect = catalog.products().getLast();
+        System.clearProperty("bigbangessentials.gems.wardrobe.effects");
+        assertEquals(catalog, WardrobeOffers.append(wings));
+        var manager = org.mockito.Mockito.mock(GemsManager.class);
+        org.mockito.Mockito.when(manager.shopAvailable()).thenReturn(true);
+        assertFalse(GemShop.purchaseWearable(manager, UUID.randomUUID(), effect).success());
+        org.mockito.Mockito.verify(manager,org.mockito.Mockito.never()).debit(org.mockito.Mockito.any());
     }
 
     @Test void changedPriceAndGenericPathCannotGrantOwnership() {
@@ -92,6 +104,10 @@ class WardrobeOffersTest {
             assertTrue(GemShop.purchaseWearable(wallet,buyer,bag).success());
             GemShop.purchaseWearable(wallet,buyer,bag);
             assertEquals(25,wallet.getBalanceView(buyer).totalBalance());
+            assertEquals(List.of(bag.id()), wallet.backpackRecoveryVetoes(buyer));
+            System.clearProperty("bigbangessentials.gems.wardrobe.bags");
+            assertFalse(WardrobeOffers.approved(bag));
+            assertEquals(List.of(bag.id()), wallet.paidBackpacks(buyer));
             assertTrue(GemShop.purchaseWearable(wallet,buyer,second).success());
             assertEquals(GemOperationFailure.INSUFFICIENT_AVAILABLE_BALANCE,
                 GemShop.purchaseWearable(wallet,buyer,effect).failure());
