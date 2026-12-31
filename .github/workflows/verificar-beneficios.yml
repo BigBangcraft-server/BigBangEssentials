@@ -18,4 +18,19 @@ jobs:
           java-version: '21'
       - name: Validar Fabric e regressões de benefícios
         run: |
-          ./gradlew --no-daemon --no-configuration-cache --continue --no-parallel --max-workers=3 -Dorg.gradle.jvmargs=-Xmx3G :fabric:assemble :common:test --tests '*WingEquipmentTest' --tests '*GemShopTest' --tests '*StoreOffersTest'
+          bash tools/mochila/check.sh
+          echo 1702 > build_number.txt
+          ./gradlew --no-daemon --no-configuration-cache --continue --no-parallel --max-workers=3 -Dorg.gradle.jvmargs=-Xmx3G :fabric:assemble :common:test --tests '*WingEquipmentTest' --tests '*GemShopTest' --tests '*StoreOffersTest' :fabric:test --tests '*WingTrialTest' --tests '*NaturalWingTest'
+      - name: Conferir JAR de homologação
+        run: |
+          cd fabric/build/libs
+          jar=bigbangessentials-fabric-1.0.2.6+build.1703.jar
+          unzip -tq "$jar" '*/BenefitFeed.class' '*/Backpacks.class'
+          sha256sum "$jar" | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: essentials-hml-beneficios
+          path: |
+            fabric/build/libs/bigbangessentials-fabric-1.0.2.6+build.1703.jar
+            fabric/build/libs/SHA256SUMS
+          if-no-files-found: error
