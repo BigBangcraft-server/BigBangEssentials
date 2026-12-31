@@ -32,15 +32,14 @@ class EasyVipWalletTest {
     private final UUID buyer=UUID.randomUUID();
     private final String order=UUID.randomUUID().toString(),line=UUID.randomUUID().toString();
     private final JsonObject purchase=new JsonObject();
-    private final AtomicInteger creations=new AtomicInteger(),maps=new AtomicInteger();
-    private String[] confirm;
+    private final AtomicInteger creations=new AtomicInteger();
     private static String path(String op) { return "/api/v1/minecraft/shop/"+op; }
 
     private JsonObject shop(String url,JsonObject body) {
         assertEquals("bigmoncraft",body.get("server_id").getAsString());
         assertTrue(body.getAsJsonArray("supported_skus").contains(new JsonPrimitive(SKU)));
         if (url.equals(path("catalog"))) return JsonParser.parseString("""
-            {"catalog_revision":"fixture","payment_channels":["pix"],"legal_documents":[{"id":1}],
+            {"server_id":"bigmoncraft","catalog_revision":"fixture","payment_channels":["pix"],"legal_documents":[{"id":1}],
              "products":[{"sku":"bmc_gems_v1_50_990","price_cents":990,"name":"50 gemas",
              "currency":"BRL","delivery_mode":"activation_key"}]}
             """).getAsJsonObject();
@@ -73,7 +72,7 @@ class EasyVipWalletTest {
         return result;
     }
 
-    private void menu(ServerPlayer player,ShopService.Audience audience) throws Exception {
+    private void menu(ServerPlayer player) throws Exception {
         String prefix="com.pedrodalben.bigbangessentials.economy.gems.shop.";
         var config=Class.forName(prefix+"StoreOffers").getDeclaredMethod("load");
         var view=Class.forName(prefix+"GemShopMenu$View").getDeclaredConstructors()[0];
@@ -83,23 +82,27 @@ class EasyVipWalletTest {
         when(player.getInventory()).thenReturn(inv);when(player.getUUID()).thenReturn(buyer);
         doAnswer(call->{player.containerMenu=call.<MenuProvider>getArgument(0).createMenu(1,inv,player);
             return OptionalInt.of(1);}).when(player).openMenu(any(MenuProvider.class));
+        var routed=new java.util.concurrent.atomic.AtomicReference<String>();
         try(var permissions=mockStatic(PermissionAPI.class);var commands=mockStatic(ShopCommands.class)) {
             permissions.when(()->PermissionAPI.hasPermission(buyer,"bigbangessentials.gems.balance")).thenReturn(true);
             commands.when(()->ShopCommands.authentication(player)).thenReturn("official");
-            commands.when(()->ShopCommands.execute(player,"menu",SKU)).thenAnswer(i->
-                ShopService.command(audience,new String[]{"menu",SKU})?1:0);
+            GemOrders.bindCheckout((who,sku)->who==player && routed.compareAndSet(null,sku));
             home.invoke(view.newInstance(null,config.invoke(null),new GemBalanceView(buyer,0,0,0),Set.of(),List.of(),null),player);
             player.containerMenu.clicked(24,0,ClickType.PICKUP,player);
             assertTrue(player.containerMenu.getSlot(20).getItem().getHoverName().getString().contains("9,90"));
             player.containerMenu.clicked(20,0,ClickType.PICKUP,player);
-            commands.verify(()->ShopCommands.execute(player,"menu",SKU));
+            assertEquals(SKU,routed.get());
+            commands.verify(()->ShopCommands.execute(player,"menu",SKU),never());
+        } finally {
+            GemOrders.bindCheckout(null);
         }
-        var email=ShopService.chatEmail(buyer,"fixture@example.invalid");
-        assertNotNull(email);email.run();
-        assertNotNull(confirm);
-        Thread.sleep(800);
-        ShopService.command(audience,confirm);
-        assertEquals(1,creations.get());assertEquals(1,maps.get());
+        var central=new CentralShop(buyer,"Synthetic","official");
+        var catalog=central.catalog();
+        var review=new CentralShop.Review("fixture@example.invalid",routed.get(),catalog);
+        var response=central.submit(review,"pix");
+        assertThrows(IllegalStateException.class,()->central.submit(review,"pix"));
+        assertEquals(order,central.pix(response).get("order_id").getAsString());
+        assertEquals(1,creations.get());
     }
 
     private static void sql(DatabaseManager db,String query) {
@@ -146,23 +149,13 @@ class EasyVipWalletTest {
             doAnswer(i->{i.<Runnable>getArgument(0).run();return null;}).when(worker).execute(any(Runnable.class));
             var field=ShopService.class.getDeclaredField("worker");field.setAccessible(true);field.set(null,worker);
             ShopService.privateCommandLogging=true;
+            api.when(WebStoreFulfillmentService::isAvailable).thenReturn(true);
             api.when(()->WebStoreFulfillmentService.shopRequest(anyString(),any())).thenAnswer(i->shop(i.getArgument(0),i.getArgument(1)));
             System.setProperty("bigbangessentials.gems.shop","true");
             assertFalse(GemOrders.available());
             System.setProperty("bigbangessentials.gems.easyvip","true");
             assertTrue(GemOrders.available());
-            var audience=new ShopService.Audience(){
-                public UUID uuid(){return buyer;}
-                public String name(){return "Synthetic";}
-                public String authMethod(){return "official";}
-                public void activate(String c){fail("manual key");}
-                public void send(String text,String action,String value){assertFalse(text.contains("fixture@example.invalid"));}
-                public void map(String id,byte[] colors,long until,String info){assertEquals(order,id);maps.incrementAndGet();}
-                public boolean showMenu(String title,List<ShopService.MenuButton> buttons){
-                    confirm=buttons.stream().filter(b->b.slot()==14).findFirst().orElseThrow().arguments();return true;
-                }
-            };
-            menu(mock(ServerPlayer.class),audience);
+            menu(mock(ServerPlayer.class));
             var poll=ShopService.class.getDeclaredMethod("poll");poll.setAccessible(true);poll.invoke(null);
             assertEquals(0,wallet.getBalance(buyer).totalBalance());
             var marker=GemOrders.marker(EasyVipConfig.fulfillment.products.get(SKU),buyer,1);
@@ -202,7 +195,7 @@ class EasyVipWalletTest {
             cfg.balances.maxBalance=50;
             assertThrows(IllegalArgumentException.class,()->GemOrders.credit(buyer,SKU,UUID.randomUUID().toString(),UUID.randomUUID().toString()));
             assertEquals(50,fresh.getBalance(buyer).totalBalance());
-            System.out.println("PASS cash > EasyVIP menu > Pix map > rollback > interrupted receipt > reconnect > 50 gems once");
+            System.out.println("PASS synthetic menu > private checkout callback > mock bitmap > rollback > interrupted receipt > reconnect > 50 gems once");
         } finally { ShopService.stop(); SqlDatabaseManager.shutdown();db.shutdown();System.setProperties(saved); }
     }
 }
