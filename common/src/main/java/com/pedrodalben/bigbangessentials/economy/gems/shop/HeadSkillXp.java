@@ -62,6 +62,11 @@ public final class HeadSkillXp {
         verified = java.util.Objects.requireNonNull(selection);
     }
 
+    static String currentSelection(UUID player) {
+        var source = verified;
+        return source == null ? null : source.apply(player);
+    }
+
     public static int percent(UUID player, String skill) {
         return skill == null || DERIVED.contains(skill) ? 0 : verifiedRate(player, skill);
     }
